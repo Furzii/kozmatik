@@ -212,7 +212,8 @@ export async function toggleDefaultList(productId: string, kind: 'wishlist' | 'f
 // Yorumlar
 // ---------------------------------------------------------------------
 
-export async function fetchReviews(productId: string, skinType?: SkinType | null): Promise<Review[]> {
+/** skinTypes verilirse yalnızca bu cilt tiplerinden en az birine sahip yorumcuların yorumları gelir */
+export async function fetchReviews(productId: string, skinTypes?: SkinType[] | null): Promise<Review[]> {
   let q = supabase
     .from('reviews')
     .select('*')
@@ -221,7 +222,7 @@ export async function fetchReviews(productId: string, skinType?: SkinType | null
     .order('helpful_count', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(50);
-  if (skinType) q = q.eq('reviewer_skin_type', skinType);
+  if (skinTypes?.length) q = q.overlaps('reviewer_skin_types', skinTypes);
   const reviews = check(await q) as Review[];
   if (!reviews.length) return reviews;
 

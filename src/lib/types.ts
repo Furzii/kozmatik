@@ -11,7 +11,7 @@ export interface Profile {
   username: string | null;
   avatar_url: string | null;
   role: 'user' | 'admin';
-  skin_type: SkinType | null;
+  skin_types: SkinType[];
   skin_tone: SkinTone | null;
   undertone: Undertone | null;
   skin_concerns: string[];
@@ -127,7 +127,7 @@ export interface PublicProfile {
   display_name: string;
   username: string | null;
   avatar_url: string | null;
-  skin_type: SkinType | null;
+  skin_types: SkinType[];
 }
 
 export interface Review {
@@ -138,7 +138,7 @@ export interface Review {
   title: string;
   body: string;
   photo_urls: string[];
-  reviewer_skin_type: SkinType | null;
+  reviewer_skin_types: SkinType[];
   helpful_count: number;
   created_at: string;
   author?: PublicProfile;

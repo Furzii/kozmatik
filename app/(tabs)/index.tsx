@@ -7,7 +7,7 @@ import { ProductTile } from '@/components/ProductCard';
 import { ErrorBox, SectionHeader, Text, type IconName } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { fetchTopCategories, searchProducts } from '@/lib/api';
-import { SKIN_TYPES, labelOf } from '@/lib/options';
+import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Category, ProductSummary } from '@/lib/types';
 
@@ -73,7 +73,7 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const skin = labelOf(SKIN_TYPES, profile?.skin_type);
+  const skin = labelsOf(SKIN_TYPES, profile?.skin_types);
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>

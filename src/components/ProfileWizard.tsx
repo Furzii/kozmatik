@@ -62,27 +62,26 @@ function CheckRow({
   );
 }
 
-function OptionList<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: Option<T>[];
-  value: T | null;
-  onChange: (v: T) => void;
-}) {
+type OptionListProps<T extends string> =
+  | { options: Option<T>[]; multiple?: false; value: T | null; onChange: (v: T) => void }
+  | { options: Option<T>[]; multiple: true; values: T[]; onToggle: (v: T) => void };
+
+function OptionList<T extends string>(props: OptionListProps<T>) {
   const { colors, radius } = useTheme();
   return (
     <View style={{ gap: 10 }}>
-      {options.map((o) => {
-        const selected = o.value === value;
+      {props.options.map((o) => {
+        const selected = props.multiple ? props.values.includes(o.value) : o.value === props.value;
         return (
           <Pressable
             key={o.value}
-            onPress={() => onChange(o.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected }}
+            onPress={() => (props.multiple ? props.onToggle(o.value) : props.onChange(o.value))}
+            accessibilityRole={props.multiple ? 'checkbox' : 'radio'}
+            accessibilityState={props.multiple ? { checked: selected } : { selected }}
             style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
               padding: 16,
               borderRadius: radius.md,
               backgroundColor: selected ? colors.primarySoft : colors.card,
@@ -90,11 +89,16 @@ function OptionList<T extends string>({
               borderColor: selected ? colors.accent : colors.border,
             }}
           >
-            <Text variant="subtitle">{o.label}</Text>
-            {o.hint && (
-              <Text variant="caption" muted>
-                {o.hint}
-              </Text>
+            <View style={{ flex: 1 }}>
+              <Text variant="subtitle">{o.label}</Text>
+              {o.hint && (
+                <Text variant="caption" muted>
+                  {o.hint}
+                </Text>
+              )}
+            </View>
+            {props.multiple && (
+              <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={22} color={colors.accent} />
             )}
           </Pressable>
         );
@@ -153,7 +157,7 @@ export function ProfileWizard({ mode, onDone }: { mode: 'onboarding' | 'edit'; o
   const [terms, setTerms] = useState(mode === 'edit');
   const [health, setHealth] = useState(false);
   const [marketing, setMarketing] = useState(false);
-  const [skinType, setSkinType] = useState<SkinType | null>(profile?.skin_type ?? null);
+  const [skinTypes, setSkinTypes] = useState<SkinType[]>(profile?.skin_types ?? []);
   const [skinTone, setSkinTone] = useState<SkinTone | null>(profile?.skin_tone ?? null);
   const [undertone, setUndertone] = useState<Undertone | null>(profile?.undertone ?? null);
   const [concerns, setConcerns] = useState<string[]>(profile?.skin_concerns ?? []);
@@ -182,9 +186,9 @@ export function ProfileWizard({ mode, onDone }: { mode: 'onboarding' | 'edit'; o
   const key = STEPS[step];
   const canContinue = useMemo(() => {
     if (key === 'consent') return terms;
-    if (key === 'skin') return !!skinType;
+    if (key === 'skin') return skinTypes.length > 0;
     return true;
-  }, [key, terms, skinType]);
+  }, [key, terms, skinTypes]);
 
   const finish = async () => {
     setSaving(true);
@@ -194,7 +198,7 @@ export function ProfileWizard({ mode, onDone }: { mode: 'onboarding' | 'edit'; o
         previousHealthConsent: prevHealth,
         allergenIds: selectedAllergens,
         profile: {
-          skin_type: skinType,
+          skin_types: skinTypes,
           skin_tone: skinTone,
           undertone,
           skin_concerns: concerns,
@@ -270,8 +274,16 @@ export function ProfileWizard({ mode, onDone }: { mode: 'onboarding' | 'edit'; o
         {key === 'skin' && (
           <>
             <Text variant="display">Cilt tipin ne?</Text>
-            <Text muted>Emin değilsen yüzünü yıkadıktan bir saat sonra cildinin nasıl hissettiğine bak.</Text>
-            <OptionList options={SKIN_TYPES} value={skinType} onChange={setSkinType} />
+            <Text muted>
+              Birden fazla seçebilirsin, örneğin hem karma hem hassas. Emin değilsen yüzünü yıkadıktan bir saat sonra
+              cildinin nasıl hissettiğine bak.
+            </Text>
+            <OptionList
+              multiple
+              options={SKIN_TYPES}
+              values={skinTypes}
+              onToggle={(v) => setSkinTypes(toggleIn(skinTypes, v))}
+            />
           </>
         )}
 

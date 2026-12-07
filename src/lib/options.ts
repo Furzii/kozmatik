@@ -55,6 +55,12 @@ export const SORT_OPTIONS: Option<SortOption>[] = [
   { value: 'newest', label: 'En yeni' },
 ];
 
+/** Birden fazla değerin etiketlerini virgülle birleştirir: "Karma, hassas" */
+export function labelsOf<T extends string>(options: Option<T>[], values: T[] | null | undefined) {
+  const labels = (values ?? []).map((v) => labelOf(options, v)).filter(Boolean);
+  return labels.map((l, i) => (i === 0 ? l : l.toLocaleLowerCase('tr-TR'))).join(', ');
+}
+
 export function labelOf<T extends string>(options: Option<T>[], value: T | null | undefined) {
   return options.find((o) => o.value === value)?.label ?? '';
 }

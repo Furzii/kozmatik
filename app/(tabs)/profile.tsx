@@ -5,7 +5,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { Card, Chip, ChipRow, Screen, Text, type IconName } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { deleteMyAccount, fetchAllergens, updateProfile } from '@/lib/api';
-import { HAIR_TYPES, SKIN_CONCERNS, SKIN_TONES, SKIN_TYPES, UNDERTONES, labelOf } from '@/lib/options';
+import { HAIR_TYPES, SKIN_CONCERNS, SKIN_TONES, SKIN_TYPES, UNDERTONES, labelOf, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Allergen } from '@/lib/types';
 
@@ -38,7 +38,7 @@ export default function ProfileScreen() {
 
   const myAllergens = allergens.filter((a) => allergenIds.includes(a.id));
   const facts = [
-    labelOf(SKIN_TYPES, profile.skin_type) && `${labelOf(SKIN_TYPES, profile.skin_type)} cilt`,
+    labelsOf(SKIN_TYPES, profile.skin_types) && `${labelsOf(SKIN_TYPES, profile.skin_types)} cilt`,
     labelOf(SKIN_TONES, profile.skin_tone) && `${labelOf(SKIN_TONES, profile.skin_tone)} ton`,
     labelOf(UNDERTONES, profile.undertone) && `${labelOf(UNDERTONES, profile.undertone)} alt ton`,
     labelOf(HAIR_TYPES, profile.hair_type) && `${labelOf(HAIR_TYPES, profile.hair_type)} saç`,

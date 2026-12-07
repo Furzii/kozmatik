@@ -16,7 +16,7 @@ import {
   reportReview,
   setVote,
 } from '@/lib/api';
-import { SKIN_TYPES, labelOf } from '@/lib/options';
+import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Conflict, ProductDetail, Review } from '@/lib/types';
 
@@ -88,11 +88,11 @@ export default function ProductScreen() {
 
   const loadReviews = useCallback(
     async (onlyMine: boolean) => {
-      const r = await fetchReviews(id, onlyMine ? profile?.skin_type : null);
+      const r = await fetchReviews(id, onlyMine ? profile?.skin_types : null);
       setReviews(r);
       if (userId) setVotes(await fetchMyVotes(r.map((x) => x.id), userId));
     },
-    [id, profile?.skin_type, userId],
+    [id, profile?.skin_types, userId],
   );
 
   const load = useCallback(async () => {
@@ -129,7 +129,7 @@ export default function ProductScreen() {
   const inWishlist = wishlistIds.has(product.id);
   const inFavorites = favoriteIds.has(product.id);
   const myReview = reviews.find((r) => r.user_id === userId);
-  const skinLabel = labelOf(SKIN_TYPES, profile?.skin_type);
+  const skinLabel = labelsOf(SKIN_TYPES, profile?.skin_types);
   const ingredients = showAllIngredients ? product.ingredients : product.ingredients.slice(0, 6);
   const badges = [
     product.is_vegan && 'Vegan',

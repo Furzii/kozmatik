@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { timeAgo } from '@/lib/format';
-import { SKIN_TYPES, labelOf } from '@/lib/options';
+import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Review } from '@/lib/types';
 import { Stars } from './Stars';
@@ -23,7 +23,7 @@ export function ReviewCard({
 }) {
   const { colors } = useTheme();
   const name = review.author?.display_name || 'Kozmatik kullanıcısı';
-  const skin = labelOf(SKIN_TYPES, review.reviewer_skin_type);
+  const skin = labelsOf(SKIN_TYPES, review.reviewer_skin_types);
 
   const askReport = () =>
     Alert.alert('Yorumu şikâyet et', 'Bu yorumda ne sorun var?', [

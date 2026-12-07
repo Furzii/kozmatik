@@ -42,16 +42,17 @@ npx expo start
 
 Telefonuna **Expo Go** uygulamasını kurup terminalde çıkan QR kodu okut.
 
-### 3. Kendini admin yapmak
+### 3. Yönetim paneli
 
-Kayıt olduktan sonra SQL Editor'de:
+Panel: **https://kozmatik.vercel.app/admin** (uygulamadaki hesapla giriş yapılır). Ürün, fiyat, renk, görsel, marka ve içerik sözlüğü buradan yönetilir; yorumlar gizlenir veya silinir, şikâyetler kapatılır.
+
+Bir hesabı yönetici yapmak için Supabase SQL Editor'de (rol değiştirmeye karşı koruma olduğu için ilk satır gerekli):
 
 ```sql
+select set_config('request.jwt.claim.role', 'service_role', false);
 update public.profiles set role = 'admin'
 where id = (select id from auth.users where email = 'senin@mailin.com');
 ```
-
-Admin; ürün, fiyat, kategori ve marka ekleyip düzenleyebilir, yorumları gizleyebilir. Yönetim paneli ekranı sıradaki adımda gelecek, o zamana kadar Supabase'in Table Editor ekranı kullanılabilir.
 
 ## Klasör yapısı
 

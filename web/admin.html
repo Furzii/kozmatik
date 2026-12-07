@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kozmatik · Yönetim</title>
+<link rel="icon" href="/icon-180.png">
+<style>
+:root{--bg:#FBF6F2;--card:#fff;--alt:#F6ECE8;--ink:#2B1E24;--mut:#857379;--line:#EDE1DB;--acc:#6B2D4A;--soft:#F7E3E4;--ok:#3F8A5F;--okbg:#E4F2E9;--warn:#C8553D;--warnbg:#FBE7E1}
+@media (prefers-color-scheme:dark){:root{--bg:#1A1416;--card:#251C20;--alt:#2E2328;--ink:#F5ECEF;--mut:#B29FA6;--line:#3A2D33;--acc:#E3A5B7;--soft:#3A2A30;--ok:#7FC79C;--okbg:#1F3328;--warn:#F0937B;--warnbg:#3C2420}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+header h1{font:700 22px Georgia,serif;color:var(--acc);margin:0}
+nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+nav button{background:none;border:0;padding:8px 12px;border-radius:999px;color:var(--mut);font:inherit;cursor:pointer}
+nav button.on{background:var(--soft);color:var(--acc);font-weight:600}
+main{max-width:1200px;margin:0 auto;padding:24px}
+h2{font:700 24px Georgia,serif;margin:0 0 16px}
+h3{margin:20px 0 8px;font-size:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+textarea{min-height:90px;resize:vertical}
+input[type=checkbox]{width:auto}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:9px 18px;font:600 14px inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+@media (prefers-color-scheme:dark){.btn{color:#2B1E24}}
+.btn.sec{background:var(--soft);color:var(--acc)}
+.btn.warn{background:var(--warnbg);color:var(--warn)}
+.btn:disabled{opacity:.5}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;color:var(--mut);font-weight:600;background:var(--alt)}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--alt)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;background:var(--alt);color:var(--mut)}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.warn{background:var(--warnbg);color:var(--warn)}
+.mut{color:var(--mut)}.small{font-size:13px}
+.stat{font:700 30px Georgia,serif;color:var(--acc)}
+.msg{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;display:none;z-index:9}
+.login{max-width:380px;margin:12vh auto;display:grid;gap:12px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);margin:0}
+.prices td input{padding:6px 8px}
+img.th{width:64px;height:64px;object-fit:cover;border-radius:10px;background:var(--alt)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="msg" id="msg"></div>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const sb = createClient('https://eqlhulgaejapgikeeegr.supabase.co', 'sb_publishable_9HeMxr9mSQLfAIFZMJr5NQ_8CFgGJ0G');
+const app = document.getElementById('app');
+const S = { view: 'products', brands: [], categories: [], stores: [], allergens: [] };
+
+// ---------- yardımcılar ----------
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const tl = (n) => n == null ? '—' : Number(n).toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' });
+const $ = (sel) => app.querySelector(sel);
+const $$ = (sel) => [...app.querySelectorAll(sel)];
+function toast(t) { const m = document.getElementById('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (m.style.display = 'none'), 3200); }
+async function q(promise) { const { data, error } = await promise; if (error) throw new Error(error.message); return data; }
+function guard(fn) { return async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast('Hata: ' + e.message); } }; }
+function slugify(s) {
+  const map = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', İ: 'i' };
+  return s.toLocaleLowerCase('tr-TR').replace(/[çğıöşüİ]/g, (c) => map[c] || c).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+}
+const catName = (id) => { const c = S.categories.find((x) => x.id === id); if (!c) return ''; const p = S.categories.find((x) => x.id === c.parent_id); return p ? `${p.name} › ${c.name}` : c.name; };
+
+// ---------- giriş ----------
+async function boot() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return renderLogin();
+  const isAdmin = await q(sb.rpc('is_admin'));
+  if (!isAdmin) {
+    app.innerHTML = `<div class="login card"><h2>Yetkin yok</h2><p class="mut">${esc(data.session.user.email)} hesabı yönetici değil.</p><button class="btn sec" id="out">Çıkış yap</button></div>`;
+    $('#out').onclick = async () => { await sb.auth.signOut(); boot(); };
+    return;
+  }
+  const [b, c, s, a] = await Promise.all([
+    q(sb.from('brands').select('*').order('name')),
+    q(sb.from('categories').select('*').order('sort_order')),
+    q(sb.from('stores').select('*').order('id')),
+    q(sb.from('allergens').select('*').order('sort_order')),
+  ]);
+  Object.assign(S, { brands: b, categories: c, stores: s, allergens: a, email: data.session.user.email });
+  shell();
+}
+
+function renderLogin() {
+  app.innerHTML = `<form class="login card" id="f">
+    <h2 style="color:var(--acc)">Kozmatik Yönetim</h2>
+    <div><label>E-posta</label><input name="e" type="email" autocomplete="email" required></div>
+    <div><label>Şifre</label><input name="p" type="password" autocomplete="current-password" required></div>
+    <button class="btn">Giriş yap</button>
+    <p class="mut small">Uygulamadaki hesabınla giriş yap. Hesabın yönetici olarak işaretlenmiş olmalı.</p></form>`;
+  $('#f').onsubmit = guard(async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const { error } = await sb.auth.signInWithPassword({ email: f.get('e'), password: f.get('p') });
+    if (error) return toast(error.message.includes('Invalid') ? 'E-posta veya şifre hatalı' : error.message);
+    boot();
+  });
+}
+
+// ---------- iskelet ----------
+const VIEWS = [['products', 'Ürünler'], ['brands', 'Markalar'], ['ingredients', 'İçerikler'], ['reviews', 'Yorumlar'], ['reports', 'Şikâyetler'], ['stats', 'İstatistik']];
+function shell() {
+  app.innerHTML = `<header><h1>Kozmatik</h1><nav>${VIEWS.map(([k, t]) => `<button data-v="${k}">${t}</button>`).join('')}</nav>
+    <span class="mut small">${esc(S.email)}</span><button class="btn sec" id="out">Çıkış</button></header><main id="view"></main>`;
+  $$('nav button').forEach((b) => (b.onclick = () => go(b.dataset.v)));
+  $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  go(S.view);
+}
+function go(v, arg) {
+  S.view = v;
+  $$('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  const view = $('#view');
+  view.innerHTML = '<p class="mut">Yükleniyor…</p>';
+  ({ products: viewProducts, product: viewProduct, brands: viewBrands, ingredients: viewIngredients, reviews: viewReviews, reports: viewReports, stats: viewStats })[v](view, arg).catch((e) => (view.innerHTML = `<p class="pill warn">Hata: ${esc(e.message)}</p>`));
+}
+
+// ---------- ürünler ----------
+async function viewProducts(view) {
+  view.innerHTML = `<div class="row" style="margin-bottom:16px"><h2 class="grow" style="margin:0">Ürünler</h2>
+    <input id="s" placeholder="Ürün veya marka ara" style="max-width:280px"><button class="btn" id="new">+ Yeni ürün</button></div><div id="list"></div>`;
+  $('#new').onclick = () => go('product', null);
+  const load = guard(async () => {
+    const term = $('#s').value.trim();
+    let rq = sb.from('products').select('id,name,is_active,avg_rating,review_count,category_id,image_urls,brand:brands(name),prices:product_prices(price,in_stock)').order('created_at', { ascending: false }).limit(200);
+    if (term) rq = rq.ilike('name', `%${term}%`);
+    const rows = await q(rq);
+    $('#list').innerHTML = rows.length ? `<table><tr><th></th><th>Ürün</th><th>Kategori</th><th>En ucuz</th><th>Mağaza</th><th>Puan</th><th>Durum</th></tr>
+      ${rows.map((p) => { const ps = p.prices.filter((x) => x.in_stock).map((x) => Number(x.price)); return `<tr class="click" data-id="${p.id}">
+        <td>${p.image_urls[0] ? `<img class="th" src="${esc(p.image_urls[0])}" alt="">` : ''}</td>
+        <td><b>${esc(p.name)}</b><div class="mut small">${esc(p.brand?.name)}</div></td><td class="small">${esc(catName(p.category_id))}</td>
+        <td>${ps.length ? tl(Math.min(...ps)) : '<span class="pill warn">fiyat yok</span>'}</td><td>${p.prices.length}</td>
+        <td>${Number(p.avg_rating).toFixed(1)} <span class="mut small">(${p.review_count})</span></td>
+        <td>${p.is_active ? '<span class="pill ok">Yayında</span>' : '<span class="pill">Gizli</span>'}</td></tr>`; }).join('')}</table>`
+      : '<p class="mut">Ürün bulunamadı.</p>';
+    $$('tr.click').forEach((tr) => (tr.onclick = () => go('product', tr.dataset.id)));
+  });
+  let t; $('#s').oninput = () => { clearTimeout(t); t = setTimeout(load, 300); };
+  load();
+}
+
+async function viewProduct(view, id) {
+  let p = { name: '', description: '', brand_id: '', category_id: '', size_value: '', size_unit: 'ml', barcode: '', image_urls: [], is_vegan: false, is_cruelty_free: false, is_halal: false, is_organic: false, is_pregnancy_safe: null, is_active: true, ingredients: [], shades: [], prices: [] };
+  if (id) {
+    p = await q(sb.from('products').select('*, ingredients:product_ingredients(position, ingredient:ingredients(inci_name)), shades:product_shades(id,name,hex,sort_order), prices:product_prices(*)').eq('id', id).single());
+    p.ingredients.sort((a, b) => a.position - b.position);
+    p.shades.sort((a, b) => a.sort_order - b.sort_order);
+  }
+  const subcats = S.categories.filter((c) => c.parent_id);
+  const priceOf = (sid) => p.prices.find((x) => x.store_id === sid) || {};
+  const flag = (k, t) => `<label class="chk"><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}> ${t}</label>`;
+  view.innerHTML = `<div class="row" style="margin-bottom:16px"><button class="btn sec" id="back">← Ürünler</button><h2 class="grow" style="margin:0">${id ? esc(p.name) : 'Yeni ürün'}</h2>
+    ${id ? '<button class="btn warn" id="del">Ürünü sil</button>' : ''}<button class="btn" id="save">Kaydet</button></div>
+  <form id="f" class="card" style="display:grid;gap:16px" onsubmit="return false">
+    <div class="grid">
+      <div><label>Ürün adı *</label><input name="name" value="${esc(p.name)}" required></div>
+      <div><label>Marka *</label><select name="brand_id"><option value="">Seç…</option>${S.brands.map((b) => `<option value="${b.id}" ${b.id === p.brand_id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
+      <div><label>Kategori *</label><select name="category_id"><option value="">Seç…</option>${subcats.map((c) => `<option value="${c.id}" ${c.id === p.category_id ? 'selected' : ''}>${esc(catName(c.id))}</option>`).join('')}</select></div>
+      <div class="row"><div class="grow"><label>Miktar</label><input name="size_value" type="number" step="0.01" value="${esc(p.size_value)}"></div>
+        <div style="width:90px"><label>Birim</label><select name="size_unit">${['ml', 'g', 'adet'].map((u) => `<option ${u === p.size_unit ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
+      <div><label>Barkod</label><input name="barcode" value="${esc(p.barcode)}"></div>
+    </div>
+    <div><label>Açıklama</label><textarea name="description">${esc(p.description)}</textarea></div>
+    <div class="row" style="gap:18px">${flag('is_active', 'Yayında')}${flag('is_vegan', 'Vegan')}${flag('is_cruelty_free', 'Cruelty-free')}${flag('is_halal', 'Helal')}${flag('is_organic', 'Organik')}
+      <label class="chk">Hamilelik: <select name="is_pregnancy_safe" style="width:auto">${[['', 'Bilinmiyor'], ['true', 'Uygun'], ['false', 'Önerilmez']].map(([v, t]) => `<option value="${v}" ${String(p.is_pregnancy_safe ?? '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+
+    <div><h3>Görseller</h3><div class="row" id="imgs">${p.image_urls.map((u) => `<img class="th" src="${esc(u)}" alt="">`).join('')}</div>
+      <label style="margin-top:8px">Görsel adresleri (her satıra bir adres; ilk satır kapak görseli)</label><textarea name="image_urls" style="min-height:60px">${esc(p.image_urls.join('\n'))}</textarea>
+      <div class="row" style="margin-top:8px"><input type="file" id="file" accept="image/*" style="max-width:320px"><span class="mut small">Seçtiğin dosya yüklenir ve listeye eklenir.</span></div></div>
+
+    <div><h3>İçindekiler (INCI)</h3><label>Ambalajdaki sırayla, virgülle ya da her satıra bir tane. Sözlükte olmayan içerikler otomatik eklenir; açıklamasını İçerikler sekmesinden yazabilirsin.</label>
+      <textarea name="ingredients">${esc(p.ingredients.map((x) => x.ingredient.inci_name).join(', '))}</textarea></div>
+
+    <div><h3>Renkler</h3><label>Her satıra bir renk: <code>Ad | #RRGGBB</code></label>
+      <textarea name="shades" style="min-height:60px">${esc(p.shades.map((s) => `${s.name}${s.hex ? ' | ' + s.hex : ''}`).join('\n'))}</textarea></div>
+
+    <div><h3>Mağaza fiyatları</h3><p class="mut small" style="margin-top:0">Fiyatı boş bırakılan mağaza listeden kaldırılır.</p>
+      <table class="prices"><tr><th>Mağaza</th><th>Fiyat (₺)</th><th>Eski fiyat</th><th>Kargo</th><th>Ürün linki</th><th>Stok</th></tr>
+      ${S.stores.map((s) => { const x = priceOf(s.id); return `<tr data-store="${s.id}"><td><b>${esc(s.name)}</b></td>
+        <td><input data-k="price" type="number" step="0.01" value="${esc(x.price)}" style="width:100px"></td>
+        <td><input data-k="old_price" type="number" step="0.01" value="${esc(x.old_price)}" style="width:100px"></td>
+        <td><input data-k="shipping_fee" type="number" step="0.01" value="${esc(x.shipping_fee ?? '')}" style="width:80px"></td>
+        <td><input data-k="url" value="${esc(x.url || '')}" placeholder="${esc(s.website)}"></td>
+        <td><input data-k="in_stock" type="checkbox" ${x.in_stock === false ? '' : 'checked'}></td></tr>`; }).join('')}</table></div>
+  </form>`;
+  $('#back').onclick = () => go('products');
+  const f = $('#f');
+  $('#file').onchange = guard(async (ev) => {
+    const file = ev.target.files[0]; if (!file) return;
+    const path = `${slugify(f.name.value || 'urun')}/${Date.now()}.${(file.name.split('.').pop() || 'jpg').toLowerCase()}`;
+    await q(sb.storage.from('product-images').upload(path, file, { contentType: file.type }));
+    const url = sb.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+    f.image_urls.value = [f.image_urls.value.trim(), url].filter(Boolean).join('\n');
+    $('#imgs').insertAdjacentHTML('beforeend', `<img class="th" src="${esc(url)}" alt="">`);
+    toast('Görsel yüklendi');
+  });
+  if (id) $('#del').onclick = guard(async () => {
+    if (!confirm(`"${p.name}" ve tüm fiyatları, yorumları silinsin mi? Bu geri alınamaz.`)) return;
+    await q(sb.from('products').delete().eq('id', id));
+    toast('Ürün silindi'); go('products');
+  });
+  $('#save').onclick = guard(async () => {
+    const btn = $('#save'); btn.disabled = true;
+    try {
+      if (!f.name.value.trim() || !f.brand_id.value || !f.category_id.value) throw new Error('Ad, marka ve kategori zorunlu');
+      const row = {
+        name: f.name.value.trim(), brand_id: Number(f.brand_id.value), category_id: Number(f.category_id.value),
+        description: f.description.value.trim(), size_value: f.size_value.value ? Number(f.size_value.value) : null, size_unit: f.size_unit.value,
+        barcode: f.barcode.value.trim() || null, image_urls: f.image_urls.value.split('\n').map((s) => s.trim()).filter(Boolean),
+        is_active: f.is_active.checked, is_vegan: f.is_vegan.checked, is_cruelty_free: f.is_cruelty_free.checked, is_halal: f.is_halal.checked, is_organic: f.is_organic.checked,
+        is_pregnancy_safe: f.is_pregnancy_safe.value === '' ? null : f.is_pregnancy_safe.value === 'true',
+      };
+      let pid = id;
+      if (id) await q(sb.from('products').update(row).eq('id', id));
+      else pid = (await q(sb.from('products').insert({ ...row, slug: `${slugify(row.name)}-${Math.random().toString(36).slice(2, 7)}` }).select('id').single())).id;
+
+      // İçerikler
+      const raw = f.ingredients.value.includes('\n') ? f.ingredients.value.split('\n') : f.ingredients.value.split(',');
+      const names = [...new Set(raw.map((s) => s.trim().replace(/\.$/, '').toLocaleUpperCase('en-US')).filter(Boolean))];
+      let known = names.length ? await q(sb.from('ingredients').select('id,inci_name').in('inci_name', names)) : [];
+      const missing = names.filter((n) => !known.some((k) => k.inci_name === n));
+      if (missing.length) known = known.concat(await q(sb.from('ingredients').insert(missing.map((inci_name) => ({ inci_name }))).select('id,inci_name')));
+      await q(sb.from('product_ingredients').delete().eq('product_id', pid));
+      if (names.length) await q(sb.from('product_ingredients').insert(names.map((n, i) => ({ product_id: pid, ingredient_id: known.find((k) => k.inci_name === n).id, position: i + 1 }))));
+
+      // Renkler (var olanlar güncellenir ki yorumlardaki renk bağlantısı kopmasın)
+      const shades = f.shades.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l, i) => {
+        const [name, hex] = l.split('|').map((s) => s.trim());
+        if (hex && !/^#[0-9A-Fa-f]{6}$/.test(hex)) throw new Error(`Renk kodu hatalı: ${hex}`);
+        return { name, hex: hex || null, sort_order: i + 1 };
+      });
+      const keep = [];
+      for (const s of shades) {
+        const ex = p.shades.find((o) => o.name === s.name);
+        if (ex) { await q(sb.from('product_shades').update(s).eq('id', ex.id)); keep.push(ex.id); }
+        else await q(sb.from('product_shades').insert({ ...s, product_id: pid }));
+      }
+      const drop = p.shades.filter((o) => !keep.includes(o.id)).map((o) => o.id);
+      if (drop.length) await q(sb.from('product_shades').delete().in('id', drop));
+
+      // Fiyatlar
+      const ups = [], dels = [];
+      $$('tr[data-store]').forEach((tr) => {
+        const v = (k) => tr.querySelector(`[data-k="${k}"]`);
+        const sid = Number(tr.dataset.store), store = S.stores.find((s) => s.id === sid);
+        if (v('price').value === '') { dels.push(sid); return; }
+        ups.push({ product_id: pid, store_id: sid, price: Number(v('price').value), old_price: v('old_price').value ? Number(v('old_price').value) : null,
+          shipping_fee: v('shipping_fee').value ? Number(v('shipping_fee').value) : 0, url: v('url').value.trim() || store.website, in_stock: v('in_stock').checked });
+      });
+      if (ups.length) await q(sb.from('product_prices').upsert(ups, { onConflict: 'product_id,store_id' }));
+      if (dels.length) await q(sb.from('product_prices').delete().eq('product_id', pid).in('store_id', dels));
+
+      toast(missing.length ? `Kaydedildi. Sözlüğe ${missing.length} yeni içerik eklendi.` : 'Kaydedildi');
+      go('product', pid);
+    } finally { btn.disabled = false; }
+  });
+}
+
+// ---------- markalar ----------
+async function viewBrands(view) {
+  const rows = await q(sb.from('brands').select('*, products(count)').order('name'));
+  S.brands = rows;
+  view.innerHTML = `<h2>Markalar</h2>
+    <form class="card row" id="f" style="margin-bottom:16px"><input name="name" placeholder="Yeni marka adı" class="grow" style="width:auto" required>
+      <label class="chk"><input type="checkbox" name="local"> Yerli marka</label><button class="btn">Ekle</button></form>
+    <table><tr><th>Marka</th><th>Ürün</th><th>Yerli</th><th></th></tr>${rows.map((b) => `<tr><td><b>${esc(b.name)}</b></td><td>${b.products[0]?.count ?? 0}</td>
+      <td><input type="checkbox" data-local="${b.id}" ${b.is_local ? 'checked' : ''}></td>
+      <td>${b.products[0]?.count ? '' : `<button class="btn warn" data-del="${b.id}">Sil</button>`}</td></tr>`).join('')}</table>`;
+  $('#f').onsubmit = guard(async (ev) => {
+    ev.preventDefault();
+    const name = ev.target.name.value.trim();
+    await q(sb.from('brands').insert({ name, slug: slugify(name), is_local: ev.target.local.checked }));
+    toast('Marka eklendi'); go('brands');
+  });
+  $$('[data-local]').forEach((c) => (c.onchange = guard(async () => { await q(sb.from('brands').update({ is_local: c.checked }).eq('id', c.dataset.local)); toast('Güncellendi'); })));
+  $$('[data-del]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('brands').delete().eq('id', b.dataset.del)); go('brands'); })));
+}
+
+// ---------- içerik sözlüğü ----------
+async function viewIngredients(view) {
+  view.innerHTML = `<div class="row" style="margin-bottom:16px"><h2 class="grow" style="margin:0">İçerik sözlüğü</h2>
+    <label class="chk"><input type="checkbox" id="empty"> Yalnızca açıklaması boş olanlar</label><input id="s" placeholder="INCI adı ara" style="max-width:260px"></div>
+    <p class="mut small" style="margin-top:-6px">Bir içeriği alerjen grubuna bağladığında, o içeriği barındıran bütün ürünlerde ilgili kullanıcılara uyarı çıkar.</p><div id="list"></div>`;
+  const load = guard(async () => {
+    let rq = sb.from('ingredients').select('*, ingredient_allergens(allergen_id)').order('inci_name').limit(300);
+    if ($('#s').value.trim()) rq = rq.ilike('inci_name', `%${$('#s').value.trim()}%`);
+    if ($('#empty').checked) rq = rq.eq('description', '');
+    const rows = await q(rq);
+    $('#list').innerHTML = `<table><tr><th style="width:22%">INCI adı</th><th style="width:18%">Türkçe adı</th><th>Açıklama</th><th style="width:70px">Komedojen (0-5)</th><th style="width:22%">Alerjen grubu</th><th></th></tr>
+      ${rows.map((i) => `<tr data-id="${i.id}"><td><b>${esc(i.inci_name)}</b></td><td><input data-k="common_name" value="${esc(i.common_name)}"></td>
+        <td><input data-k="description" value="${esc(i.description)}"></td><td><input data-k="comedogenic_rating" type="number" min="0" max="5" value="${esc(i.comedogenic_rating)}"></td>
+        <td class="small">${S.allergens.map((a) => `<label class="chk" style="display:inline-flex;margin-right:8px"><input type="checkbox" data-a="${a.id}" ${i.ingredient_allergens.some((x) => x.allergen_id === a.id) ? 'checked' : ''}>${esc(a.name)}</label>`).join('')}</td>
+        <td><button class="btn sec" data-save>Kaydet</button></td></tr>`).join('')}</table>`;
+    $$('[data-save]').forEach((b) => (b.onclick = guard(async () => {
+      const tr = b.closest('tr'), iid = Number(tr.dataset.id), v = (k) => tr.querySelector(`[data-k="${k}"]`).value.trim();
+      await q(sb.from('ingredients').update({ common_name: v('common_name') || null, description: v('description'), comedogenic_rating: v('comedogenic_rating') === '' ? null : Number(v('comedogenic_rating')) }).eq('id', iid));
+      await q(sb.from('ingredient_allergens').delete().eq('ingredient_id', iid));
+      const sel = [...tr.querySelectorAll('[data-a]:checked')].map((c) => ({ ingredient_id: iid, allergen_id: Number(c.dataset.a) }));
+      if (sel.length) await q(sb.from('ingredient_allergens').insert(sel));
+      toast('Kaydedildi');
+    })));
+  });
+  let t; $('#s').oninput = () => { clearTimeout(t); t = setTimeout(load, 300); };
+  $('#empty').onchange = load;
+  load();
+}
+
+// ---------- yorumlar ----------
+async function authors(ids) {
+  if (!ids.length) return new Map();
+  return new Map((await q(sb.rpc('get_public_profiles', { p_ids: [...new Set(ids)] }))).map((a) => [a.id, a]));
+}
+function reviewRow(r, who, extra = '') {
+  const st = { published: '<span class="pill ok">Yayında</span>', hidden: '<span class="pill warn">Gizli</span>', pending: '<span class="pill">Bekliyor</span>' }[r.status];
+  return `<tr data-id="${r.id}"><td class="small">${new Date(r.created_at).toLocaleString('tr-TR')}</td><td><b>${esc(r.product?.name)}</b></td>
+    <td>${esc(who?.display_name || '—')}</td><td>${'★'.repeat(r.rating)}</td>
+    <td>${r.title ? `<b>${esc(r.title)}</b><br>` : ''}${esc(r.body)}${r.photo_urls.length ? `<div class="row" style="margin-top:6px">${r.photo_urls.map((u) => `<a href="${esc(u)}" target="_blank"><img class="th" src="${esc(u)}" alt=""></a>`).join('')}</div>` : ''}${extra}</td>
+    <td>${st}</td><td><div style="display:grid;gap:6px">${r.status === 'published' ? '<button class="btn sec" data-act="hide">Gizle</button>' : '<button class="btn sec" data-act="publish">Yayınla</button>'}<button class="btn warn" data-act="delete">Sil</button></div></td></tr>`;
+}
+async function reviewAction(id, act) {
+  if (act === 'delete') { if (!confirm('Yorum kalıcı olarak silinsin mi?')) return false; await q(sb.from('reviews').delete().eq('id', id)); }
+  else await q(sb.from('reviews').update({ status: act === 'hide' ? 'hidden' : 'published' }).eq('id', id));
+  return true;
+}
+async function viewReviews(view) {
+  view.innerHTML = `<div class="row" style="margin-bottom:16px"><h2 class="grow" style="margin:0">Yorumlar</h2>
+    <select id="st" style="width:auto"><option value="">Tümü</option><option value="published">Yayında</option><option value="hidden">Gizli</option></select></div><div id="list"></div>`;
+  const load = guard(async () => {
+    let rq = sb.from('reviews').select('*, product:products(name)').order('created_at', { ascending: false }).limit(150);
+    if ($('#st').value) rq = rq.eq('status', $('#st').value);
+    const rows = await q(rq), who = await authors(rows.map((r) => r.user_id));
+    $('#list').innerHTML = rows.length ? `<table><tr><th>Tarih</th><th>Ürün</th><th>Kullanıcı</th><th>Puan</th><th>Yorum</th><th>Durum</th><th></th></tr>${rows.map((r) => reviewRow(r, who.get(r.user_id))).join('')}</table>` : '<p class="mut">Henüz yorum yok.</p>';
+    $$('[data-act]').forEach((b) => (b.onclick = guard(async () => { if (await reviewAction(b.closest('tr').dataset.id, b.dataset.act)) { toast('Güncellendi'); load(); } })));
+  });
+  $('#st').onchange = load;
+  load();
+}
+
+// ---------- şikâyetler ----------
+async function viewReports(view) {
+  const reps = await q(sb.from('review_reports').select('*, review:reviews(*, product:products(name))').eq('resolved', false).order('created_at', { ascending: false }));
+  const who = await authors(reps.flatMap((r) => [r.reporter_id, r.review?.user_id]).filter(Boolean));
+  view.innerHTML = `<h2>Açık şikâyetler (${reps.length})</h2>${reps.length ? `<table><tr><th>Tarih</th><th>Ürün</th><th>Yorumu yazan</th><th>Puan</th><th>Yorum</th><th>Durum</th><th></th></tr>
+    ${reps.map((rp) => rp.review ? reviewRow(rp.review, who.get(rp.review.user_id), `<div class="pill warn" style="margin-top:8px">Şikâyet: ${esc(rp.reason)} · ${esc(who.get(rp.reporter_id)?.display_name || '')}</div><div style="margin-top:8px"><button class="btn sec" data-close="${rp.id}">Şikâyeti kapat</button></div>`) : '').join('')}</table>` : '<p class="mut">Bekleyen şikâyet yok.</p>'}`;
+  $$('[data-act]').forEach((b) => (b.onclick = guard(async () => {
+    const rid = b.closest('tr').dataset.id;
+    if (!(await reviewAction(rid, b.dataset.act))) return;
+    if (b.dataset.act !== 'delete') await q(sb.from('review_reports').update({ resolved: true }).eq('review_id', rid));
+    toast('Güncellendi'); go('reports');
+  })));
+  $$('[data-close]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('review_reports').update({ resolved: true }).eq('id', b.dataset.close)); go('reports'); })));
+}
+
+// ---------- istatistik ----------
+async function viewStats(view) {
+  const count = async (t, f) => { let rq = sb.from(t).select('*', { count: 'exact', head: true }); if (f) rq = f(rq); const { count: c, error } = await rq; if (error) throw new Error(error.message); return c; };
+  const week = new Date(Date.now() - 7 * 864e5).toISOString();
+  const [users, newUsers, products, noPrice, reviews, reports, emptyIng] = await Promise.all([
+    count('profiles'), count('profiles', (r) => r.gte('created_at', week)), count('products'),
+    q(sb.from('products').select('id, product_prices(count)')).then((rs) => rs.filter((p) => !p.product_prices[0]?.count).length),
+    count('reviews'), count('review_reports', (r) => r.eq('resolved', false)), count('ingredients', (r) => r.eq('description', '')),
+  ]);
+  const tile = (n, t) => `<div class="card"><div class="stat">${n}</div><div class="mut">${t}</div></div>`;
+  view.innerHTML = `<h2>İstatistik</h2><div class="grid">${tile(users, 'Kullanıcı')}${tile(newUsers, 'Son 7 günde katılan')}${tile(products, 'Ürün')}${tile(noPrice, 'Fiyatı olmayan ürün')}${tile(reviews, 'Yorum')}${tile(reports, 'Açık şikâyet')}${tile(emptyIng, 'Açıklaması boş içerik')}</div>`;
+}
+
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') renderLogin(); });
+boot().catch((e) => (app.innerHTML = `<p class="pill warn">Hata: ${esc(e.message)}</p>`));
+</script>
+</body>
+</html>
