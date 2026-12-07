@@ -1,0 +1,84 @@
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import { PlayfairDisplay_600SemiBold, PlayfairDisplay_700Bold } from '@expo-google-fonts/playfair-display';
+import { useFonts } from 'expo-font';
+import { Stack, router, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/lib/theme';
+
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+/** Oturum ve onboarding durumuna göre doğru ekrana yönlendirir. */
+function AuthGate() {
+  const { session, profile, loading } = useAuth();
+  const segments = useSegments();
+  const { colors, fonts, isDark } = useTheme();
+
+  useEffect(() => {
+    if (loading) return;
+    const group = segments[0];
+    const inAuth = group === '(auth)';
+    const inOnboarding = group === 'onboarding';
+
+    if (!session) {
+      if (!inAuth) router.replace('/(auth)/login');
+      return;
+    }
+    if (!profile) return; // profil yükleniyor
+    if (!profile.onboarding_completed) {
+      if (!inOnboarding) router.replace('/onboarding');
+      return;
+    }
+    if (inAuth) router.replace('/(tabs)');
+  }, [session, profile, loading, segments]);
+
+  useEffect(() => {
+    if (!loading) SplashScreen.hideAsync().catch(() => undefined);
+  }, [loading]);
+
+  return (
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.accent,
+          headerTitleStyle: { fontFamily: fonts.semibold, color: colors.text },
+          headerBackButtonDisplayMode: 'minimal',
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="product/[id]" options={{ title: '' }} />
+        <Stack.Screen name="review/[productId]" options={{ title: 'Yorum yaz', presentation: 'modal' }} />
+        <Stack.Screen name="profile-edit" options={{ title: 'Cilt profilim', presentation: 'modal' }} />
+      </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    PlayfairDisplay_600SemiBold,
+    PlayfairDisplay_700Bold,
+  });
+
+  if (!fontsLoaded) return null;
+
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <AuthGate />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}

@@ -1,0 +1,292 @@
+import { decode } from 'base64-arraybuffer';
+import { supabase } from './supabase';
+import { CONSENT_TEXT_VERSION } from './options';
+import type {
+  Allergen,
+  Category,
+  Conflict,
+  ListKind,
+  ProductDetail,
+  ProductSummary,
+  Profile,
+  PublicProfile,
+  Review,
+  SkinType,
+  SortOption,
+} from './types';
+
+function check<T>(res: { data: T | null; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message);
+  return res.data as T;
+}
+
+// ---------------------------------------------------------------------
+// Katalog
+// ---------------------------------------------------------------------
+
+export async function fetchTopCategories(): Promise<Category[]> {
+  return check(
+    await supabase.from('categories').select('*').is('parent_id', null).order('sort_order'),
+  );
+}
+
+export async function fetchSubCategories(parentId: number): Promise<Category[]> {
+  return check(
+    await supabase.from('categories').select('*').eq('parent_id', parentId).order('sort_order'),
+  );
+}
+
+export interface SearchParams {
+  query?: string;
+  categoryId?: number | null;
+  onlySuitable?: boolean;
+  vegan?: boolean;
+  crueltyFree?: boolean;
+  halal?: boolean;
+  maxPrice?: number | null;
+  sort?: SortOption;
+  limit?: number;
+  offset?: number;
+  ids?: string[];
+}
+
+export async function searchProducts(p: SearchParams = {}): Promise<ProductSummary[]> {
+  return check(
+    await supabase.rpc('search_products', {
+      p_query: p.query?.trim() || null,
+      p_category_id: p.categoryId ?? null,
+      p_only_suitable: p.onlySuitable ?? false,
+      p_vegan: p.vegan ?? false,
+      p_cruelty_free: p.crueltyFree ?? false,
+      p_halal: p.halal ?? false,
+      p_max_price: p.maxPrice ?? null,
+      p_sort: p.sort ?? 'relevance',
+      p_limit: p.limit ?? 20,
+      p_offset: p.offset ?? 0,
+      p_ids: p.ids ?? null,
+    }),
+  );
+}
+
+export async function fetchProduct(id: string): Promise<ProductDetail> {
+  const data = check(
+    await supabase
+      .from('products')
+      .select(
+        `id, name, description, size_value, size_unit, image_urls, is_vegan, is_cruelty_free,
+         is_halal, is_organic, is_pregnancy_safe, avg_rating, review_count,
+         brand:brands(name, is_local),
+         category:categories(id, name),
+         shades:product_shades(id, name, hex, sort_order),
+         ingredients:product_ingredients(position, ingredient:ingredients(id, inci_name, common_name, description, comedogenic_rating)),
+         prices:product_prices(id, price, old_price, shipping_fee, url, in_stock, updated_at, store:stores(id, name, slug, brand_color))`,
+      )
+      .eq('id', id)
+      .single(),
+  ) as unknown as ProductDetail;
+
+  data.ingredients.sort((a, b) => a.position - b.position);
+  data.shades.sort((a, b) => ((a as any).sort_order ?? 0) - ((b as any).sort_order ?? 0));
+  // Toplam maliyete (fiyat + kargo) göre sırala, stokta olmayanlar sona
+  data.prices.sort((a, b) => {
+    if (a.in_stock !== b.in_stock) return a.in_stock ? -1 : 1;
+    return Number(a.price) + Number(a.shipping_fee) - (Number(b.price) + Number(b.shipping_fee));
+  });
+  return data;
+}
+
+export async function fetchConflicts(productId: string): Promise<Conflict[]> {
+  return check(await supabase.rpc('product_conflicts', { p_product_id: productId }));
+}
+
+// ---------------------------------------------------------------------
+// Profil, alerjenler, KVKK
+// ---------------------------------------------------------------------
+
+export async function fetchMyProfile(userId: string): Promise<Profile | null> {
+  const res = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  return check(res) as Profile | null;
+}
+
+export async function fetchAllergens(): Promise<Allergen[]> {
+  return check(await supabase.from('allergens').select('*').order('sort_order'));
+}
+
+export async function fetchMyAllergenIds(userId: string): Promise<number[]> {
+  const rows = check(
+    await supabase.from('profile_allergens').select('allergen_id').eq('profile_id', userId),
+  ) as { allergen_id: number }[];
+  return rows.map((r) => r.allergen_id);
+}
+
+export async function fetchHealthConsent(userId: string): Promise<boolean> {
+  const rows = check(
+    await supabase
+      .from('consents')
+      .select('granted')
+      .eq('user_id', userId)
+      .eq('consent_type', 'health_data')
+      .order('created_at', { ascending: false })
+      .limit(1),
+  ) as { granted: boolean }[];
+  return rows[0]?.granted ?? false;
+}
+
+export interface OnboardingData {
+  profile: Partial<Profile>;
+  allergenIds: number[];
+  consents: { terms: boolean; health: boolean; marketing: boolean };
+  previousHealthConsent: boolean;
+}
+
+export async function saveOnboarding(userId: string, d: OnboardingData) {
+  // 1) KVKK rıza kayıtları (yalnızca değişenler eklenir)
+  const consentRows: { user_id: string; consent_type: string; granted: boolean; text_version: string }[] = [];
+  if (d.consents.terms) {
+    consentRows.push({ user_id: userId, consent_type: 'terms', granted: true, text_version: CONSENT_TEXT_VERSION });
+  }
+  if (d.consents.health !== d.previousHealthConsent) {
+    if (!d.consents.health) {
+      check(await supabase.rpc('withdraw_health_consent', { p_text_version: CONSENT_TEXT_VERSION }));
+    } else {
+      consentRows.push({ user_id: userId, consent_type: 'health_data', granted: true, text_version: CONSENT_TEXT_VERSION });
+    }
+  }
+  consentRows.push({
+    user_id: userId,
+    consent_type: 'marketing',
+    granted: d.consents.marketing,
+    text_version: CONSENT_TEXT_VERSION,
+  });
+  check(await supabase.from('consents').insert(consentRows));
+
+  // 2) Profil
+  const profile = { ...d.profile, onboarding_completed: true };
+  if (!d.consents.health) profile.is_pregnant = false;
+  check(await supabase.from('profiles').update(profile).eq('id', userId));
+
+  // 3) Alerjenler (yalnızca sağlık verisi rızası varsa)
+  check(await supabase.from('profile_allergens').delete().eq('profile_id', userId));
+  if (d.consents.health && d.allergenIds.length) {
+    check(
+      await supabase
+        .from('profile_allergens')
+        .insert(d.allergenIds.map((allergen_id) => ({ profile_id: userId, allergen_id }))),
+    );
+  }
+}
+
+export async function updateProfile(userId: string, patch: Partial<Profile>) {
+  check(await supabase.from('profiles').update(patch).eq('id', userId));
+}
+
+export async function deleteMyAccount() {
+  check(await supabase.rpc('delete_my_account'));
+  await supabase.auth.signOut();
+}
+
+// ---------------------------------------------------------------------
+// Listeler
+// ---------------------------------------------------------------------
+
+export async function fetchDefaultListProductIds(userId: string, kind: ListKind): Promise<string[]> {
+  const rows = check(
+    await supabase
+      .from('lists')
+      .select('list_items(product_id, created_at)')
+      .eq('user_id', userId)
+      .eq('kind', kind)
+      .maybeSingle(),
+  ) as { list_items: { product_id: string; created_at: string }[] } | null;
+  return (rows?.list_items ?? [])
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((i) => i.product_id);
+}
+
+/** true: listeye eklendi, false: listeden çıkarıldı */
+export async function toggleDefaultList(productId: string, kind: 'wishlist' | 'favorites'): Promise<boolean> {
+  return check(await supabase.rpc('toggle_default_list_item', { p_product_id: productId, p_kind: kind }));
+}
+
+// ---------------------------------------------------------------------
+// Yorumlar
+// ---------------------------------------------------------------------
+
+export async function fetchReviews(productId: string, skinType?: SkinType | null): Promise<Review[]> {
+  let q = supabase
+    .from('reviews')
+    .select('*')
+    .eq('product_id', productId)
+    .eq('status', 'published')
+    .order('helpful_count', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (skinType) q = q.eq('reviewer_skin_type', skinType);
+  const reviews = check(await q) as Review[];
+  if (!reviews.length) return reviews;
+
+  const ids = [...new Set(reviews.map((r) => r.user_id))];
+  const authors = check(await supabase.rpc('get_public_profiles', { p_ids: ids })) as PublicProfile[];
+  const byId = new Map(authors.map((a) => [a.id, a]));
+  return reviews.map((r) => ({ ...r, author: byId.get(r.user_id) }));
+}
+
+export async function fetchMyReview(productId: string, userId: string): Promise<Review | null> {
+  return check(
+    await supabase.from('reviews').select('*').eq('product_id', productId).eq('user_id', userId).maybeSingle(),
+  ) as Review | null;
+}
+
+export async function fetchMyVotes(reviewIds: string[], userId: string): Promise<Record<string, boolean>> {
+  if (!reviewIds.length) return {};
+  const rows = check(
+    await supabase.from('review_votes').select('review_id, is_helpful').eq('user_id', userId).in('review_id', reviewIds),
+  ) as { review_id: string; is_helpful: boolean }[];
+  return Object.fromEntries(rows.map((r) => [r.review_id, r.is_helpful]));
+}
+
+export async function setVote(reviewId: string, userId: string, helpful: boolean | null) {
+  if (helpful === null) {
+    check(await supabase.from('review_votes').delete().eq('review_id', reviewId).eq('user_id', userId));
+  } else {
+    check(
+      await supabase
+        .from('review_votes')
+        .upsert({ review_id: reviewId, user_id: userId, is_helpful: helpful }, { onConflict: 'review_id,user_id' }),
+    );
+  }
+}
+
+export async function reportReview(reviewId: string, userId: string, reason: string) {
+  const res = await supabase.from('review_reports').insert({ review_id: reviewId, reporter_id: userId, reason });
+  // Aynı yorumu ikinci kez şikâyet etmek hata sayılmaz
+  if (res.error && !res.error.message.includes('duplicate')) throw new Error(res.error.message);
+}
+
+export async function uploadReviewPhoto(userId: string, base64: string, mimeType = 'image/jpeg') {
+  const ext = mimeType.split('/')[1] ?? 'jpg';
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  check(
+    await supabase.storage.from('review-photos').upload(path, decode(base64), { contentType: mimeType }),
+  );
+  return supabase.storage.from('review-photos').getPublicUrl(path).data.publicUrl;
+}
+
+export interface ReviewInput {
+  rating: number;
+  title: string;
+  body: string;
+  photo_urls: string[];
+}
+
+export async function saveReview(productId: string, userId: string, input: ReviewInput, existingId?: string) {
+  if (existingId) {
+    check(await supabase.from('reviews').update(input).eq('id', existingId));
+  } else {
+    check(await supabase.from('reviews').insert({ ...input, product_id: productId, user_id: userId }));
+  }
+}
+
+export async function deleteReview(id: string) {
+  check(await supabase.from('reviews').delete().eq('id', id));
+}

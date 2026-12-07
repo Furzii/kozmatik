@@ -1,0 +1,365 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { PriceTable } from '@/components/PriceTable';
+import { ProductImage } from '@/components/ProductCard';
+import { ReviewCard } from '@/components/ReviewCard';
+import { Stars } from '@/components/Stars';
+import { Button, Card, Chip, ChipRow, EmptyState, ErrorBox, Loading, SectionHeader, Text } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
+import {
+  fetchConflicts,
+  fetchMyVotes,
+  fetchProduct,
+  fetchReviews,
+  reportReview,
+  setVote,
+} from '@/lib/api';
+import { SKIN_TYPES, labelOf } from '@/lib/options';
+import { useTheme } from '@/lib/theme';
+import type { Conflict, ProductDetail, Review } from '@/lib/types';
+
+function SuitabilityBanner({ conflicts, hasAllergens }: { conflicts: Conflict[]; hasAllergens: boolean }) {
+  const { colors, radius } = useTheme();
+  if (!hasAllergens) {
+    return (
+      <Pressable
+        onPress={() => router.push('/profile-edit')}
+        style={{ flexDirection: 'row', gap: 10, padding: 14, borderRadius: radius.md, backgroundColor: colors.cardAlt }}
+      >
+        <Ionicons name="information-circle-outline" size={20} color={colors.textMuted} />
+        <Text variant="caption" muted style={{ flex: 1 }}>
+          Alerjen ve hassasiyetlerini eklersen bu ürünün sana uygun olup olmadığını söyleriz. Eklemek için dokun.
+        </Text>
+      </Pressable>
+    );
+  }
+  if (!conflicts.length) {
+    return (
+      <View style={{ flexDirection: 'row', gap: 10, padding: 14, borderRadius: radius.md, backgroundColor: colors.successBg }}>
+        <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+        <View style={{ flex: 1 }}>
+          <Text variant="subtitle" color={colors.success}>
+            Senin için uygun
+          </Text>
+          <Text variant="caption" color={colors.success}>
+            İçeriğinde işaretlediğin alerjenlerden hiçbiri yok.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+  // Alerjen grubuna göre topla: "Parfüm / koku: PARFUM, LINALOOL"
+  const grouped = conflicts.reduce<Record<string, string[]>>((acc, c) => {
+    (acc[c.allergen_name] ??= []).push(c.ingredient_name);
+    return acc;
+  }, {});
+  return (
+    <View style={{ flexDirection: 'row', gap: 10, padding: 14, borderRadius: radius.md, backgroundColor: colors.warningBg }}>
+      <Ionicons name="alert-circle" size={22} color={colors.warning} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text variant="subtitle" color={colors.warning}>
+          Bu ürün sana uygun olmayabilir
+        </Text>
+        {Object.entries(grouped).map(([name, ings]) => (
+          <Text key={name} variant="caption" color={colors.warning}>
+            {name}: {ings.join(', ')}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export default function ProductScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors, spacing } = useTheme();
+  const { session, profile, allergenIds, wishlistIds, favoriteIds, toggleList } = useAuth();
+  const userId = session?.user.id;
+
+  const [product, setProduct] = useState<ProductDetail | null>(null);
+  const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [votes, setVotes] = useState<Record<string, boolean>>({});
+  const [mySkinOnly, setMySkinOnly] = useState(false);
+  const [showAllIngredients, setShowAllIngredients] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadReviews = useCallback(
+    async (onlyMine: boolean) => {
+      const r = await fetchReviews(id, onlyMine ? profile?.skin_type : null);
+      setReviews(r);
+      if (userId) setVotes(await fetchMyVotes(r.map((x) => x.id), userId));
+    },
+    [id, profile?.skin_type, userId],
+  );
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [p, c] = await Promise.all([fetchProduct(id), fetchConflicts(id)]);
+      setProduct(p);
+      setConflicts(c);
+      await loadReviews(mySkinOnly);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, loadReviews]);
+
+  // Yorum yazıp geri dönünce de güncellensin
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const conflictIngredients = useMemo(() => new Set(conflicts.map((c) => c.ingredient_name)), [conflicts]);
+
+  if (error) {
+    return (
+      <View style={{ padding: spacing.lg }}>
+        <ErrorBox message={error} onRetry={load} />
+      </View>
+    );
+  }
+  if (!product) return <Loading />;
+
+  const inWishlist = wishlistIds.has(product.id);
+  const inFavorites = favoriteIds.has(product.id);
+  const myReview = reviews.find((r) => r.user_id === userId);
+  const skinLabel = labelOf(SKIN_TYPES, profile?.skin_type);
+  const ingredients = showAllIngredients ? product.ingredients : product.ingredients.slice(0, 6);
+  const badges = [
+    product.is_vegan && 'Vegan',
+    product.is_cruelty_free && 'Cruelty-free',
+    product.is_halal && 'Helal',
+    product.is_organic && 'Organik',
+    product.brand.is_local && 'Yerli marka',
+  ].filter(Boolean) as string[];
+
+  const toggle = (kind: 'wishlist' | 'favorites') =>
+    toggleList(product.id, kind).catch((e: Error) => Alert.alert('Güncellenemedi', e.message));
+
+  const vote = async (reviewId: string, helpful: boolean | null) => {
+    if (!userId) return;
+    try {
+      await setVote(reviewId, userId, helpful);
+      await loadReviews(mySkinOnly);
+    } catch (e) {
+      Alert.alert('Oy verilemedi', (e as Error).message);
+    }
+  };
+
+  const report = async (reviewId: string, reason: string) => {
+    if (!userId) return;
+    try {
+      await reportReview(reviewId, userId, reason);
+      Alert.alert('Teşekkürler', 'Şikâyetin ekibimize iletildi.');
+    } catch (e) {
+      Alert.alert('Gönderilemedi', (e as Error).message);
+    }
+  };
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', gap: 18 }}>
+              <Pressable onPress={() => toggle('favorites')} hitSlop={8} accessibilityLabel="Favorilere ekle">
+                <Ionicons name={inFavorites ? 'star' : 'star-outline'} size={22} color={colors.accent} />
+              </Pressable>
+              <Pressable onPress={() => toggle('wishlist')} hitSlop={8} accessibilityLabel="İstediklerime ekle">
+                <Ionicons name={inWishlist ? 'heart' : 'heart-outline'} size={23} color={colors.accent} />
+              </Pressable>
+            </View>
+          ),
+        }}
+      />
+      <ScrollView
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 64 }}
+      >
+        {/* Üst bilgi */}
+        <View style={{ gap: spacing.md }}>
+          <View style={{ alignItems: 'center' }}>
+            <ProductImage uri={product.image_urls[0] ?? null} name={product.name} size={220} />
+          </View>
+          <View style={{ gap: 4 }}>
+            <Text variant="caption" muted style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
+              {product.brand.name} · {product.category.name}
+            </Text>
+            <Text variant="title">{product.name}</Text>
+            {product.size_value && (
+              <Text variant="caption" muted>
+                {Number(product.size_value)} {product.size_unit}
+              </Text>
+            )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+              <Stars value={Number(product.avg_rating)} size={16} />
+              <Text variant="label">{Number(product.avg_rating).toFixed(1)}</Text>
+              <Text variant="caption" muted>
+                ({product.review_count} yorum)
+              </Text>
+            </View>
+          </View>
+          {badges.length > 0 && (
+            <ChipRow>
+              {badges.map((b) => (
+                <Chip key={b} label={b} tone="success" />
+              ))}
+            </ChipRow>
+          )}
+          <SuitabilityBanner conflicts={conflicts} hasAllergens={allergenIds.length > 0} />
+          {profile?.is_pregnant && product.is_pregnancy_safe === false && (
+            <Text variant="caption" color={colors.warning}>
+              Bu ürün hamilelik ve emzirme döneminde önerilmiyor.
+            </Text>
+          )}
+        </View>
+
+        {/* Renkler */}
+        {product.shades.length > 0 && (
+          <View>
+            <SectionHeader title={`Renkler (${product.shades.length})`} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
+              {product.shades.map((s) => (
+                <View key={s.id} style={{ alignItems: 'center', gap: 6, width: 72 }}>
+                  <View
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      backgroundColor: s.hex ?? colors.cardAlt,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    }}
+                  />
+                  <Text variant="caption" numberOfLines={2} style={{ textAlign: 'center' }}>
+                    {s.name}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Fiyat karşılaştırma */}
+        <View>
+          <SectionHeader title="Fiyat karşılaştırma" />
+          <PriceTable prices={product.prices} size={product.size_value} unit={product.size_unit} />
+        </View>
+
+        {/* Açıklama */}
+        {product.description ? (
+          <View>
+            <SectionHeader title="Ürün hakkında" />
+            <Text>{product.description}</Text>
+          </View>
+        ) : null}
+
+        {/* İçerik */}
+        {product.ingredients.length > 0 && (
+          <View>
+            <SectionHeader title="İçindekiler" />
+            <Card style={{ gap: 12 }}>
+              {ingredients.map(({ ingredient: ing }) => {
+                const bad = conflictIngredients.has(ing.inci_name);
+                return (
+                  <View key={ing.id} style={{ flexDirection: 'row', gap: 10 }}>
+                    <Ionicons
+                      name={bad ? 'alert-circle' : 'ellipse'}
+                      size={bad ? 16 : 7}
+                      color={bad ? colors.warning : colors.primary}
+                      style={{ marginTop: bad ? 2 : 7, width: 16, textAlign: 'center' }}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text variant="label" color={bad ? colors.warning : colors.text}>
+                        {ing.common_name ?? ing.inci_name}
+                        {ing.common_name ? (
+                          <Text variant="caption" muted>
+                            {'  '}
+                            {ing.inci_name}
+                          </Text>
+                        ) : null}
+                      </Text>
+                      {ing.description ? (
+                        <Text variant="caption" muted>
+                          {ing.description}
+                          {ing.comedogenic_rating != null && ing.comedogenic_rating >= 3
+                            ? ` Gözenek tıkama riski: ${ing.comedogenic_rating}/5.`
+                            : ''}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })}
+              {product.ingredients.length > 6 && (
+                <Pressable onPress={() => setShowAllIngredients(!showAllIngredients)}>
+                  <Text variant="label" color={colors.accent}>
+                    {showAllIngredients ? 'Daha az göster' : `Tümünü göster (${product.ingredients.length})`}
+                  </Text>
+                </Pressable>
+              )}
+            </Card>
+          </View>
+        )}
+
+        {/* Yorumlar */}
+        <View style={{ gap: 12 }}>
+          <SectionHeader title="Yorumlar" />
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Chip
+              label="Tümü"
+              selected={!mySkinOnly}
+              onPress={() => {
+                setMySkinOnly(false);
+                loadReviews(false);
+              }}
+            />
+            {skinLabel ? (
+              <Chip
+                label={`Benim gibi ${skinLabel.toLocaleLowerCase('tr-TR')} ciltliler`}
+                icon="people-outline"
+                selected={mySkinOnly}
+                onPress={() => {
+                  setMySkinOnly(true);
+                  loadReviews(true);
+                }}
+              />
+            ) : null}
+          </View>
+
+          <Button
+            title={myReview ? 'Yorumumu düzenle' : 'Yorum yaz'}
+            icon="create-outline"
+            variant="secondary"
+            onPress={() => router.push(`/review/${product.id}`)}
+          />
+
+          {reviews.length === 0 ? (
+            <EmptyState
+              icon="chatbubble-ellipses-outline"
+              title={mySkinOnly ? 'Senin cilt tipinden yorum yok' : 'Henüz yorum yok'}
+              text="İlk yorumu sen yaz, başkalarına yol göster."
+            />
+          ) : (
+            reviews.map((r) => (
+              <ReviewCard
+                key={r.id}
+                review={r}
+                isMine={r.user_id === userId}
+                myVote={votes[r.id]}
+                onVote={(h) => vote(r.id, h)}
+                onReport={(reason) => report(r.id, reason)}
+              />
+            ))
+          )}
+        </View>
+      </ScrollView>
+    </>
+  );
+}

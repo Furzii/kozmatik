@@ -1,0 +1,147 @@
+# Kozmatik — TestFlight'sız kurulum (ad-hoc).
+# Her uygulama değişikliğinde iOS uygulamasını derler, Apple hesabındaki kayıtlı iPhone'lar için imzalar,
+# IPA + manifest'i Supabase Storage'a yükler ve sonucu Kozmatik derleme kayıtlarına yazar.
+# Gerekli GitHub secret'ları: ASC_KEY_P8 (App Store Connect API anahtarı), KOZMATIK_UPLOAD_TOKEN.
+name: Ad-hoc kurulum
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["web/**", "README.md", "supabase/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: adhoc
+  cancel-in-progress: true
+
+env:
+  ASC_KEY_ID: UNU9UC9UU9
+  ASC_ISSUER_ID: 93715ecd-520e-4f1b-a9f0-8fd3b1130ba4
+  TEAM_ID: 7LG68WYWWS
+  SUPABASE_URL: https://eqlhulgaejapgikeeegr.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_9HeMxr9mSQLfAIFZMJr5NQ_8CFgGJ0G
+  EXPO_PUBLIC_SUPABASE_URL: https://eqlhulgaejapgikeeegr.supabase.co
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_9HeMxr9mSQLfAIFZMJr5NQ_8CFgGJ0G
+  UPLOAD_TOKEN: ${{ secrets.KOZMATIK_UPLOAD_TOKEN }}
+
+jobs:
+  adhoc:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rapor aracı
+        run: |
+          cat > "$RUNNER_TEMP/report.sh" <<'SH'
+          #!/bin/bash
+          # kullanım: report.sh DURUM DOSYA
+          python3 - "$1" "$2" <<'PY'
+          import json, os, sys, urllib.request
+          status, path = sys.argv[1], sys.argv[2]
+          detail = open(path, errors="replace").read()[-58000:] if os.path.exists(path) else path
+          body = json.dumps({"p_token": os.environ.get("UPLOAD_TOKEN", ""), "p_run": os.environ.get("GITHUB_RUN_NUMBER", ""),
+                             "p_status": status, "p_detail": detail}).encode()
+          k = os.environ["SUPABASE_PUBLISHABLE_KEY"]
+          req = urllib.request.Request(os.environ["SUPABASE_URL"] + "/rest/v1/rpc/kozmatik_build_report", data=body, method="POST",
+                headers={"apikey": k, "Authorization": "Bearer " + k, "Content-Type": "application/json"})
+          try: print("rapor", urllib.request.urlopen(req, timeout=30).status)
+          except Exception as e: print("rapor hatası", e)
+          PY
+          SH
+          chmod +x "$RUNNER_TEMP/report.sh"
+          echo "başladı $(git rev-parse --short HEAD)" > "$RUNNER_TEMP/start.txt"
+          "$RUNNER_TEMP/report.sh" started "$RUNNER_TEMP/start.txt"
+
+      - name: API anahtarı
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          test -n "$ASC_KEY_P8" || { echo "ASC_KEY_P8 secret'ı eksik" | tee "$RUNNER_TEMP/fail.txt"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Xcode
+        run: X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version
+
+      - name: Paketler
+        run: |
+          set -o pipefail
+          { npm install --no-audit --no-fund && npx expo install --fix; } 2>&1 | tee "$RUNNER_TEMP/npm.log" | tail -30
+          npx tsc --noEmit 2>&1 | tee "$RUNNER_TEMP/tsc.log" | tail -40 || true
+
+      - name: iOS projesi
+        run: |
+          set -o pipefail
+          { npx expo prebuild --platform ios --clean --no-install && cd ios && pod install; } 2>&1 | tee "$RUNNER_TEMP/prebuild.log" | tail -30
+
+      - name: Arşivle
+        run: |
+          set -o pipefail
+          xcodebuild archive -workspace ios/Kozmatik.xcworkspace -scheme Kozmatik -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Kozmatik.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" PROVISIONING_PROFILE_SPECIFIER="" AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" > archive.log 2>&1 || true
+          grep -E "error:|ARCHIVE" archive.log | head -50 || true
+          test -d "$RUNNER_TEMP/Kozmatik.xcarchive"
+
+      - name: Ad-hoc imzala
+        run: |
+          BASE="$SUPABASE_URL/storage/v1/object/public/kozmatik-adhoc/$UPLOAD_TOKEN"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>release-testing</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>thinning</key><string>&lt;none&gt;</string>
+            <key>manifest</key><dict>
+              <key>appURL</key><string>$BASE/Kozmatik.ipa</string>
+              <key>displayImageURL</key><string>https://kozmatik.vercel.app/icon-180.png</string>
+              <key>fullSizeImageURL</key><string>https://kozmatik.vercel.app/icon-180.png</string>
+            </dict>
+          </dict></plist>
+          PLIST
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Kozmatik.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > export.log 2>&1
+          tail -20 export.log
+
+      - name: Yükle
+        run: |
+          cd "$RUNNER_TEMP/export"
+          IPA=$(ls *.ipa | head -1); mv "$IPA" Kozmatik.ipa
+          up() { curl -sS -f -X POST "$SUPABASE_URL/storage/v1/object/kozmatik-adhoc/$UPLOAD_TOKEN/$1" \
+                   -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
+                   -H "x-upsert: true" -H "Content-Type: $2" --data-binary "@$1"; echo; }
+          up Kozmatik.ipa application/octet-stream
+          up manifest.plist text/xml
+          { echo "Derleme ${{ github.run_number }} hazır ($(du -h Kozmatik.ipa | cut -f1))."; echo "== tsc =="; tail -40 "$RUNNER_TEMP/tsc.log"; } > "$RUNNER_TEMP/ok.txt"
+          "$RUNNER_TEMP/report.sh" success "$RUNNER_TEMP/ok.txt"
+
+      - name: Hata raporu
+        if: failure()
+        run: |
+          { cat "$RUNNER_TEMP/fail.txt" 2>/dev/null
+            echo "== npm =="; tail -40 "$RUNNER_TEMP/npm.log" 2>/dev/null
+            echo "== tsc =="; tail -60 "$RUNNER_TEMP/tsc.log" 2>/dev/null
+            echo "== prebuild =="; tail -60 "$RUNNER_TEMP/prebuild.log" 2>/dev/null
+            echo "== archive errors =="; grep -E "error:|warning: .*(entitlement|provision|sign)|Provisioning|requires a provisioning|No profiles|Signing" archive.log 2>/dev/null | sort -u | head -150
+            echo "== export =="; tail -60 export.log 2>/dev/null
+            echo "== archive tail =="; tail -60 archive.log 2>/dev/null; } > "$RUNNER_TEMP/fail-all.txt"
+          "$RUNNER_TEMP/report.sh" failure "$RUNNER_TEMP/fail-all.txt"
+
+      - name: Anahtarı sil
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

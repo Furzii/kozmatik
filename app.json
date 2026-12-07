@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Kozmatik",
+    "slug": "kozmatik",
+    "scheme": "kozmatik",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.furzii.kozmatik",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Yorumlarına fotoğraf ekleyebilmen için galerine erişmemiz gerekiyor.",
+        "NSCameraUsageDescription": "Yorumlarına fotoğraf çekip ekleyebilmen için kameraya erişmemiz gerekiyor.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.furzii.kozmatik",
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FBF6F2",
+          "dark": {
+            "backgroundColor": "#1A1416"
+          },
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Yorumlarına fotoğraf ekleyebilmen için galerine erişmemiz gerekiyor."
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
+  }
+}

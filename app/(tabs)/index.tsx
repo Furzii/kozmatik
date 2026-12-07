@@ -1,0 +1,165 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ProductTile } from '@/components/ProductCard';
+import { ErrorBox, SectionHeader, Text, type IconName } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
+import { fetchTopCategories, searchProducts } from '@/lib/api';
+import { SKIN_TYPES, labelOf } from '@/lib/options';
+import { useTheme } from '@/lib/theme';
+import type { Category, ProductSummary } from '@/lib/types';
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 6) return 'İyi geceler';
+  if (h < 12) return 'Günaydın';
+  if (h < 18) return 'İyi günler';
+  return 'İyi akşamlar';
+}
+
+function HorizontalProducts({ items }: { items: ProductSummary[] }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingRight: 16 }}>
+      {items.map((p) => (
+        <ProductTile key={p.id} product={p} />
+      ))}
+    </ScrollView>
+  );
+}
+
+export default function HomeScreen() {
+  const { colors, spacing, radius } = useTheme();
+  const { profile, allergenIds } = useAuth();
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [forYou, setForYou] = useState<ProductSummary[]>([]);
+  const [topRated, setTopRated] = useState<ProductSummary[]>([]);
+  const [budget, setBudget] = useState<ProductSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const prefs = {
+        onlySuitable: allergenIds.length > 0,
+        vegan: profile?.prefers_vegan,
+        crueltyFree: profile?.prefers_cruelty_free,
+        halal: profile?.prefers_halal,
+      };
+      const [c, f, t, b] = await Promise.all([
+        fetchTopCategories(),
+        searchProducts({ ...prefs, sort: 'rating', limit: 10 }),
+        searchProducts({ onlySuitable: profile?.hide_unsuitable, sort: 'rating', limit: 10 }),
+        searchProducts({ onlySuitable: profile?.hide_unsuitable, sort: 'price_asc', limit: 10 }),
+      ]);
+      setCategories(c);
+      setForYou(f);
+      setTopRated(t);
+      setBudget(b);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [profile, allergenIds]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
+  const skin = labelOf(SKIN_TYPES, profile?.skin_type);
+
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 48 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
+      >
+        <View style={{ gap: 4 }}>
+          <Text muted>{greeting()},</Text>
+          <Text variant="display">{profile?.display_name || 'güzel insan'}</Text>
+        </View>
+
+        <Pressable
+          onPress={() => router.push('/(tabs)/search')}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            backgroundColor: colors.card,
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            borderColor: colors.border,
+            paddingHorizontal: 18,
+            paddingVertical: 14,
+          }}
+        >
+          <Ionicons name="search" size={18} color={colors.textMuted} />
+          <Text muted>Ruj, şampuan, marka ara...</Text>
+        </Pressable>
+
+        {error && <ErrorBox message={error} onRetry={load} />}
+
+        <View>
+          <SectionHeader title="Kategoriler" />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
+            {categories.map((c) => (
+              <Pressable
+                key={c.id}
+                onPress={() => router.push({ pathname: '/(tabs)/search', params: { categoryId: c.id, categoryName: c.name } })}
+                style={{ alignItems: 'center', gap: 6, width: 76 }}
+              >
+                <View
+                  style={{
+                    width: 60,
+                    height: 60,
+                    borderRadius: 30,
+                    backgroundColor: colors.primarySoft,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name={c.icon as IconName} size={24} color={colors.accent} />
+                </View>
+                <Text variant="caption" numberOfLines={2} style={{ textAlign: 'center' }}>
+                  {c.name}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+
+        {forYou.length > 0 && (
+          <View>
+            <SectionHeader title="Sana özel" />
+            <Text variant="caption" muted style={{ marginTop: -6, marginBottom: 12 }}>
+              {[skin && `${skin} cilt`, allergenIds.length > 0 && 'alerjenlerin', 'tercihlerin'].filter(Boolean).join(', ')}{' '}
+              dikkate alındı
+            </Text>
+            <HorizontalProducts items={forYou} />
+          </View>
+        )}
+
+        {topRated.length > 0 && (
+          <View>
+            <SectionHeader title="En beğenilenler" action="Tümü" onAction={() => router.push({ pathname: '/(tabs)/search', params: { sort: 'rating' } })} />
+            <HorizontalProducts items={topRated} />
+          </View>
+        )}
+
+        {budget.length > 0 && (
+          <View>
+            <SectionHeader title="Bütçe dostu" action="Tümü" onAction={() => router.push({ pathname: '/(tabs)/search', params: { sort: 'price_asc' } })} />
+            <HorizontalProducts items={budget} />
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

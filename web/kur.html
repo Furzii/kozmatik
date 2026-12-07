@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kozmatik · Test kurulumu</title>
+<link rel="apple-touch-icon" href="/icon-180.png">
+<style>
+body{margin:0;background:#FBF6F2;color:#2B1E24;font:16px/1.55 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:40px 22px}
+h1{font:700 32px/1.15 Georgia,"Times New Roman",serif;margin:14px 0 4px;color:#6B2D4A}
+p{color:#857379}
+a.b{display:block;text-align:center;background:#6B2D4A;color:#fff;font-weight:700;text-decoration:none;padding:16px;border-radius:999px;margin:24px 0;font-size:18px}
+a.b.off{background:#cdbfc3;pointer-events:none}
+ol{padding-left:20px;margin:0}li{margin:8px 0}
+.box{background:#fff;border:1px solid #EDE1DB;border-radius:18px;padding:14px 18px;margin-top:18px}
+@media (prefers-color-scheme:dark){body{background:#1A1416;color:#F5ECEF}h1{color:#E3A5B7}p{color:#B29FA6}.box{background:#251C20;border-color:#3A2D33}a.b{background:#E3A5B7;color:#2B1E24}}
+</style>
+</head>
+<body>
+<main>
+<img src="/icon-180.png" width="84" height="84" alt="" style="border-radius:20px">
+<h1>Kozmatik test sürümü</h1>
+<p>Bu sayfa yalnızca kayıtlı test telefonları içindir.</p>
+<a class="b" id="go" href="#">Uygulamayı yükle</a>
+<div class="box">
+<ol>
+<li>Bu sayfayı iPhone'da <b>Safari</b> ile aç.</li>
+<li><b>Uygulamayı yükle</b>'ye bas, çıkan pencerede <b>Yükle</b>'yi onayla. Kozmatik simgesi ana ekranda belirir.</li>
+<li>"Geliştirici Modu gerekli" derse: <b>Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu</b>'nu aç.</li>
+<li>Yeni sürüm çıktığında aynı düğmeye tekrar basman yeterli, uygulama güncellenir.</li>
+</ol>
+</div>
+</main>
+<script>
+const t=(location.hash||'').slice(1).replace(/[^A-Za-z0-9]/g,'');
+const go=document.getElementById('go');
+if(!t){go.classList.add('off');go.textContent='Kurulum linki eksik';}
+else{
+  const m='https://eqlhulgaejapgikeeegr.supabase.co/storage/v1/object/public/kozmatik-adhoc/'+t+'/manifest.plist';
+  go.href='itms-services://?action=download-manifest&url='+encodeURIComponent(m);
+}
+</script>
+</body>
+</html>
