@@ -108,7 +108,7 @@ function renderLogin() {
 }
 
 // ---------- iskelet ----------
-const VIEWS = [['products', 'Ürünler'], ['brands', 'Markalar'], ['ingredients', 'İçerikler'], ['reviews', 'Yorumlar'], ['reports', 'Şikâyetler'], ['posts', 'Paylaşımlar'], ['stats', 'İstatistik']];
+const VIEWS = [['products', 'Ürünler'], ['brands', 'Markalar'], ['ingredients', 'İçerikler'], ['reviews', 'Yorumlar'], ['reports', 'Şikâyetler'], ['posts', 'Paylaşımlar'], ['campaigns', 'Kampanyalar'], ['experts', 'Uzmanlar'], ['stats', 'İstatistik']];
 function shell() {
   app.innerHTML = `<header><h1>Kozmatik</h1><nav>${VIEWS.map(([k, t]) => `<button data-v="${k}">${t}</button>`).join('')}</nav>
     <span class="mut small">${esc(S.email)}</span><button class="btn sec" id="out">Çıkış</button></header><main id="view"></main>`;
@@ -121,7 +121,7 @@ function go(v, arg) {
   $$('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   const view = $('#view');
   view.innerHTML = '<p class="mut">Yükleniyor…</p>';
-  ({ products: viewProducts, product: viewProduct, brands: viewBrands, ingredients: viewIngredients, reviews: viewReviews, reports: viewReports, posts: viewPosts, stats: viewStats })[v](view, arg).catch((e) => (view.innerHTML = `<p class="pill warn">Hata: ${esc(e.message)}</p>`));
+  ({ products: viewProducts, product: viewProduct, brands: viewBrands, ingredients: viewIngredients, reviews: viewReviews, reports: viewReports, posts: viewPosts, campaigns: viewCampaigns, experts: viewExperts, stats: viewStats })[v](view, arg).catch((e) => (view.innerHTML = `<p class="pill warn">Hata: ${esc(e.message)}</p>`));
 }
 
 // ---------- ürünler ----------
@@ -151,7 +151,7 @@ async function viewProducts(view) {
 async function viewProduct(view, id) {
   const presetBarcode = typeof id === 'string' && id.startsWith('new:') ? id.slice(4) : '';
   if (presetBarcode) id = null;
-  let p = { name: '', description: '', brand_id: '', category_id: '', size_value: '', size_unit: 'ml', barcode: presetBarcode, image_urls: [], is_vegan: false, is_cruelty_free: false, is_halal: false, is_organic: false, is_pregnancy_safe: null, is_active: true, notes_top: [], notes_heart: [], notes_base: [], fragrance_family: null, ingredients: [], shades: [], prices: [] };
+  let p = { name: '', description: '', brand_id: '', category_id: '', size_value: '', size_unit: 'ml', barcode: presetBarcode, image_urls: [], is_vegan: false, is_cruelty_free: false, is_halal: false, is_organic: false, is_pregnancy_safe: null, is_active: true, recall_note: null, notes_top: [], notes_heart: [], notes_base: [], fragrance_family: null, ingredients: [], shades: [], prices: [] };
   if (id) {
     p = await q(sb.from('products').select('*, ingredients:product_ingredients(position, ingredient:ingredients(inci_name)), shades:product_shades(id,name,hex,sort_order), prices:product_prices(*)').eq('id', id).single());
     p.ingredients.sort((a, b) => a.position - b.position);
@@ -172,6 +172,8 @@ async function viewProduct(view, id) {
       <div><label>Barkod</label><input name="barcode" value="${esc(p.barcode)}"></div>
     </div>
     <div><label>Açıklama</label><textarea name="description">${esc(p.description)}</textarea></div>
+    <div><label>Geri çağırma / güvenlik uyarısı <span class="mut">(doluysa ürün sayfasında kırmızı uyarı olarak görünür; ör. TİTCK geri çağırma duyurusu)</span></label>
+      <input name="recall_note" value="${esc(p.recall_note || '')}" maxlength="300" placeholder="Boş bırak"></div>
     <div class="row" style="gap:18px">${flag('is_active', 'Yayında')}${flag('is_vegan', 'Vegan')}${flag('is_cruelty_free', 'Cruelty-free')}${flag('is_halal', 'Helal')}${flag('is_organic', 'Organik')}
       <label class="chk">Hamilelik: <select name="is_pregnancy_safe" style="width:auto">${[['', 'Bilinmiyor'], ['true', 'Uygun'], ['false', 'Önerilmez']].map(([v, t]) => `<option value="${v}" ${String(p.is_pregnancy_safe ?? '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
 
@@ -232,6 +234,7 @@ async function viewProduct(view, id) {
         notes_heart: f.notes_heart.value.split(',').map((x) => x.trim()).filter(Boolean),
         notes_base: f.notes_base.value.split(',').map((x) => x.trim()).filter(Boolean),
         fragrance_family: f.fragrance_family.value || null,
+        recall_note: f.recall_note.value.trim() || null,
       };
       let pid = id;
       if (id) await q(sb.from('products').update(row).eq('id', id));
@@ -377,17 +380,17 @@ async function viewReports(view) {
 // ---------- paylaşımlar (sosyal akış) ----------
 async function viewPosts(view) {
   const [reps, posts] = await Promise.all([
-    q(sb.from('content_reports').select('*, post:posts(id, body, photo_urls, status, user_id, created_at), comment:post_comments(id, body, status, user_id, post_id, created_at)').eq('resolved', false).order('created_at', { ascending: false })),
+    q(sb.from('content_reports').select('*, post:posts(id, body, photo_urls, status, user_id, created_at), comment:post_comments(id, body, status, user_id, post_id, created_at), question:product_questions(id, body, status, user_id, created_at), answer:product_answers(id, body, status, user_id, created_at)').eq('resolved', false).order('created_at', { ascending: false })),
     q(sb.from('posts').select('id, body, photo_urls, status, user_id, created_at, like_count, comment_count').order('created_at', { ascending: false }).limit(100)),
   ]);
-  const who = await authors([...posts.map((p) => p.user_id), ...reps.flatMap((r) => [r.reporter_id, r.post?.user_id, r.comment?.user_id])].filter(Boolean));
+  const who = await authors([...posts.map((p) => p.user_id), ...reps.flatMap((r) => [r.reporter_id, r.post?.user_id, r.comment?.user_id, r.question?.user_id, r.answer?.user_id])].filter(Boolean));
   const st = (s) => ({ published: '<span class="pill ok">Yayında</span>', hidden: '<span class="pill warn">Gizli</span>', pending: '<span class="pill">Bekliyor</span>' })[s];
   const photos = (urls) => urls?.length ? `<div class="row" style="margin-top:6px">${urls.map((u) => `<a href="${esc(u)}" target="_blank"><img class="th" src="${esc(u)}" alt=""></a>`).join('')}</div>` : '';
   view.innerHTML = `<h2>Açık şikâyetler (${reps.length})</h2>
     ${reps.length ? `<table><tr><th>Tarih</th><th>Tür</th><th>Yazan</th><th>İçerik</th><th>Şikâyet</th><th></th></tr>${reps.map((r) => {
-      const t = r.post || r.comment; if (!t) return '';
-      const kind = r.post ? 'post' : 'comment';
-      return `<tr><td class="small">${new Date(r.created_at).toLocaleString('tr-TR')}</td><td>${r.post ? 'Paylaşım' : 'Yorum'}<br>${st(t.status)}</td>
+      const t = r.post || r.comment || r.question || r.answer; if (!t) return '';
+      const kind = r.post ? 'post' : r.comment ? 'comment' : r.question ? 'question' : 'answer';
+      return `<tr><td class="small">${new Date(r.created_at).toLocaleString('tr-TR')}</td><td>${({ post: 'Paylaşım', comment: 'Yorum', question: 'Ürün sorusu', answer: 'Soruya cevap' })[kind]}<br>${st(t.status)}</td>
         <td>${esc(who.get(t.user_id)?.display_name || '—')}</td><td>${esc(t.body)}${photos(t.photo_urls)}</td>
         <td><span class="pill warn">${esc(r.reason)}</span><div class="small mut">${esc(who.get(r.reporter_id)?.display_name || '')}</div></td>
         <td><div style="display:grid;gap:6px"><button class="btn sec" data-hide="${kind}:${t.id}" data-rep="${r.id}">Gizle ve kapat</button>
@@ -407,11 +410,11 @@ async function viewPosts(view) {
     <div class="row">${terms.map((t) => `<span class="pill" style="font-size:14px;padding:6px 12px">${esc(t.term)}${t.is_prefix ? '…' : ''} <a href="#" data-term="${esc(t.term)}" style="color:var(--warn);text-decoration:none;margin-left:4px">✕</a></span>`).join('')}</div>`);
   $('#tf').onsubmit = guard(async (ev) => { ev.preventDefault(); await q(sb.from('moderation_terms').insert({ term: ev.target.t.value.trim(), is_prefix: ev.target.p.checked })); toast('Eklendi'); go('posts'); });
   $$('[data-term]').forEach((a) => (a.onclick = guard(async (ev) => { ev.preventDefault(); await q(sb.from('moderation_terms').delete().eq('term', a.dataset.term)); go('posts'); })));
-  const table = (k) => (k === 'post' ? 'posts' : 'post_comments');
+  const table = (k) => ({ post: 'posts', comment: 'post_comments', question: 'product_questions', answer: 'product_answers' })[k];
   $$('[data-hide]').forEach((b) => (b.onclick = guard(async () => {
     const [k, id] = b.dataset.hide.split(':');
     await q(sb.from(table(k)).update({ status: 'hidden' }).eq('id', id));
-    await q(sb.from('content_reports').update({ resolved: true }).eq(k === 'post' ? 'post_id' : 'comment_id', id));
+    await q(sb.from('content_reports').update({ resolved: true }).eq(k + '_id', id));
     toast('Gizlendi'); go('posts');
   })));
   $$('[data-show]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('posts').update({ status: 'published' }).eq('id', b.dataset.show)); toast('Yayında'); go('posts'); })));
@@ -422,6 +425,45 @@ async function viewPosts(view) {
     toast('Silindi'); go('posts');
   })));
   $$('[data-close]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('content_reports').update({ resolved: true }).eq('id', b.dataset.close)); go('posts'); })));
+}
+
+// ---------- kampanya takvimi ----------
+async function viewCampaigns(view) {
+  const rows = await q(sb.from('campaigns').select('*, store:stores(name)').order('starts_on', { ascending: false }));
+  view.innerHTML = `<h2>Kampanya takvimi</h2><p class="mut small" style="margin-top:-8px">Süren ve 45 gün içinde başlayacak kampanyalar uygulamanın ana sayfasında görünür.</p>
+    <form class="card" id="cf" style="display:grid;gap:12px;margin-bottom:16px"><div class="grid">
+      <div><label>Başlık *</label><input name="title" required maxlength="80" placeholder="Efsane Cuma"></div>
+      <div><label>Mağaza</label><select name="store"><option value="">Tüm mağazalar</option>${S.stores.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+      <div><label>Başlangıç *</label><input type="date" name="starts" required></div><div><label>Bitiş *</label><input type="date" name="ends" required></div></div>
+      <div><label>Açıklama</label><input name="desc" maxlength="200"></div><div><label>Link</label><input name="url" placeholder="https://"></div>
+      <button class="btn" style="justify-self:start">Ekle</button></form>
+    <table><tr><th>Kampanya</th><th>Tarih</th><th>Mağaza</th><th></th></tr>${rows.map((c) => `<tr><td><b>${esc(c.title)}</b><div class="small mut">${esc(c.description)}</div></td>
+      <td>${esc(c.starts_on)} → ${esc(c.ends_on)}</td><td>${esc(c.store?.name || 'Tümü')}</td><td><button class="btn warn" data-del="${c.id}">Sil</button></td></tr>`).join('')}</table>`;
+  $('#cf').onsubmit = guard(async (ev) => {
+    ev.preventDefault(); const f = ev.target;
+    await q(sb.from('campaigns').insert({ title: f.title.value.trim(), description: f.desc.value.trim(), store_id: f.store.value ? Number(f.store.value) : null, starts_on: f.starts.value, ends_on: f.ends.value, url: f.url.value.trim() || null }));
+    toast('Kampanya eklendi'); go('campaigns');
+  });
+  $$('[data-del]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('campaigns').delete().eq('id', b.dataset.del)); go('campaigns'); })));
+}
+
+// ---------- doğrulanmış uzmanlar ----------
+async function viewExperts(view) {
+  const experts = await q(sb.from('profiles').select('id, display_name, expert_title').not('expert_title', 'is', null).order('display_name'));
+  view.innerHTML = `<h2>Doğrulanmış uzmanlar</h2><p class="mut small" style="margin-top:-8px">Unvan verilen kullanıcının adının yanında yeşil rozet görünür; soru-cevapta cevapları üstte listelenir. Unvanı yalnızca kimliğini ve diplomasını/sertifikasını kontrol ettiğin kişilere ver.</p>
+    <div class="card" style="display:grid;gap:10px;margin-bottom:16px"><div class="row"><input id="s" placeholder="Kullanıcı adıyla ara" class="grow" style="width:auto"><button class="btn sec" id="find">Ara</button></div><div id="res"></div></div>
+    <table><tr><th>Kullanıcı</th><th>Unvan</th><th></th></tr>${experts.map((e) => `<tr><td>${esc(e.display_name)}</td><td><span class="pill ok">${esc(e.expert_title)}</span></td><td><button class="btn warn" data-rm="${e.id}">Unvanı kaldır</button></td></tr>`).join('') || '<tr><td colspan="3" class="mut">Henüz uzman yok.</td></tr>'}</table>`;
+  $('#find').onclick = guard(async () => {
+    const term = $('#s').value.trim(); if (term.length < 2) return;
+    const rows = await q(sb.from('profiles').select('id, display_name, expert_title').ilike('display_name', `%${term}%`).limit(20));
+    $('#res').innerHTML = rows.length ? `<table><tr><th>Kullanıcı</th><th>Unvan</th><th></th></tr>${rows.map((r) => `<tr><td>${esc(r.display_name)}</td>
+      <td><input data-t="${r.id}" value="${esc(r.expert_title || '')}" placeholder="Dermatolog, Makyaj artisti, Eczacı..." maxlength="40"></td><td><button class="btn" data-set="${r.id}">Kaydet</button></td></tr>`).join('')}</table>` : '<p class="mut">Bulunamadı.</p>';
+    $$('[data-set]').forEach((b) => (b.onclick = guard(async () => {
+      const v = app.querySelector(`[data-t="${b.dataset.set}"]`).value.trim();
+      await q(sb.from('profiles').update({ expert_title: v || null }).eq('id', b.dataset.set)); toast('Kaydedildi'); go('experts');
+    })));
+  });
+  $$('[data-rm]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('profiles').update({ expert_title: null }).eq('id', b.dataset.rm)); go('experts'); })));
 }
 
 // ---------- istatistik ----------

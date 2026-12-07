@@ -94,6 +94,9 @@ supabase/
 | `routine_steps`, `routine_checks` | Sabah/akşam bakım rutini adımları ve günlük işaretler |
 | `notifications` | Uygulama içi bildirimler (beğeni, yorum, takip, hedef fiyat, indirim); tetikleyicilerle oluşur |
 | `products.notes_*`, `fragrance_family` | Parfüm notaları ve koku ailesi; `similar_fragrances()` benzer kokuları bulur |
+| `product_questions`, `product_answers` | Ürün soru-cevap; cevap gelince soran kişiye bildirim |
+| `campaigns` | Kampanya takvimi (panelden yönetilir) |
+| `profiles.expert_title`, `color_season`, `products.recall_note` | Doğrulanmış uzman unvanı, renk analizi sonucu, ürün geri çağırma uyarısı |
 
 Web sayfaları (`web/`, Vercel): `/kur` test kurulumu, `/admin` yönetim paneli, `/liste#<anahtar>` paylaşılan hediye listesi.
 

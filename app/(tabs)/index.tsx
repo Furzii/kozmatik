@@ -7,7 +7,7 @@ import { ProductTile } from '@/components/ProductCard';
 import { ErrorBox, SectionHeader, Text, type IconName } from '@/components/ui';
 import { WeatherCard } from '@/components/WeatherCard';
 import { useAuth } from '@/context/AuthContext';
-import { fetchTopCategories, searchProducts } from '@/lib/api';
+import { fetchCampaigns, fetchLocalBrandProducts, fetchTopCategories, searchProducts, type Campaign } from '@/lib/api';
 import { unreadCount } from '@/lib/inbox';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
@@ -38,6 +38,8 @@ export default function HomeScreen() {
   const [forYou, setForYou] = useState<ProductSummary[]>([]);
   const [topRated, setTopRated] = useState<ProductSummary[]>([]);
   const [budget, setBudget] = useState<ProductSummary[]>([]);
+  const [local, setLocal] = useState<ProductSummary[]>([]);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -67,6 +69,9 @@ export default function HomeScreen() {
       setForYou(f);
       setTopRated(t);
       setBudget(b);
+      // İkincil bölümler: hata olursa ana sayfayı bozmasın
+      fetchLocalBrandProducts().then(setLocal).catch(() => setLocal([]));
+      fetchCampaigns().then(setCampaigns).catch(() => setCampaigns([]));
     } catch (e) {
       setError((e as Error).message);
     }
@@ -200,10 +205,51 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {campaigns.length > 0 && (
+          <View>
+            <SectionHeader title="Kampanya takvimi" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+              {campaigns.map((c) => {
+                const today = new Date().toISOString().slice(0, 10);
+                const active = c.starts_on <= today;
+                const days = Math.ceil((new Date(c.starts_on).getTime() - Date.now()) / 864e5);
+                const fmt = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
+                return (
+                  <View key={c.id} style={{ width: 230, padding: 14, borderRadius: radius.lg, backgroundColor: active ? colors.accent : colors.card, borderWidth: 1, borderColor: active ? colors.accent : colors.border, gap: 6 }}>
+                    <Text variant="caption" color={active ? colors.onAccent : colors.accent}>
+                      {active ? 'ŞU AN AKTİF' : days <= 1 ? 'YARIN BAŞLIYOR' : `${days} GÜN SONRA`}
+                    </Text>
+                    <Text variant="subtitle" color={active ? colors.onAccent : colors.text}>
+                      {c.title}
+                    </Text>
+                    <Text variant="caption" color={active ? colors.onAccent : colors.textMuted} numberOfLines={3}>
+                      {c.description}
+                    </Text>
+                    <Text variant="caption" color={active ? colors.onAccent : colors.textMuted}>
+                      {fmt(c.starts_on)} - {fmt(c.ends_on)}
+                      {c.store ? ` · ${c.store.name}` : ''}
+                    </Text>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
         {topRated.length > 0 && (
           <View>
             <SectionHeader title="En beğenilenler" action="Tümü" onAction={() => router.push({ pathname: '/(tabs)/search', params: { sort: 'rating' } })} />
             <HorizontalProducts items={topRated} />
+          </View>
+        )}
+
+        {local.length > 0 && (
+          <View>
+            <SectionHeader title="Yerli markalar" />
+            <Text variant="caption" muted style={{ marginTop: -6, marginBottom: 12 }}>
+              Türkiye'de üretilen markaların en beğenilenleri
+            </Text>
+            <HorizontalProducts items={local} />
           </View>
         )}
 

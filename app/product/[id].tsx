@@ -6,6 +6,7 @@ import { Image } from 'expo-image';
 import { FragranceSection } from '@/components/FragranceSection';
 import { ListPicker } from '@/components/ListPicker';
 import { PriceHistory } from '@/components/PriceHistory';
+import { QASection } from '@/components/QASection';
 import { PriceTable } from '@/components/PriceTable';
 import { ProductImage, ProductTile } from '@/components/ProductCard';
 import { ReviewCard } from '@/components/ReviewCard';
@@ -21,6 +22,7 @@ import {
   searchProducts,
   setVote,
 } from '@/lib/api';
+import { suitsSeason } from '@/lib/colorSeason';
 import { MAX_COMPARE, compareStore, useCompareIds } from '@/lib/compareStore';
 import { fetchFeed, type Post } from '@/lib/social';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
@@ -252,6 +254,19 @@ export default function ProductScreen() {
           {compareIds.length >= 2 && (
             <Button title={`${compareIds.length} ürünü karşılaştır`} icon="git-compare" onPress={() => router.push('/compare')} />
           )}
+          {product.recall_note ? (
+            <View style={{ flexDirection: 'row', gap: 10, padding: 14, borderRadius: 12, backgroundColor: colors.warningBg }}>
+              <Ionicons name="warning" size={22} color={colors.warning} />
+              <View style={{ flex: 1 }}>
+                <Text variant="subtitle" color={colors.warning}>
+                  Önemli uyarı
+                </Text>
+                <Text variant="caption" color={colors.warning}>
+                  {product.recall_note}
+                </Text>
+              </View>
+            </View>
+          ) : null}
           <SuitabilityBanner conflicts={conflicts} hasAllergens={allergenIds.length > 0} />
           {profile?.is_pregnant && product.is_pregnancy_safe === false && (
             <Text variant="caption" color={colors.warning}>
@@ -280,6 +295,11 @@ export default function ProductScreen() {
                   <Text variant="caption" numberOfLines={2} style={{ textAlign: 'center' }}>
                     {s.name}
                   </Text>
+                  {suitsSeason(s.hex, profile?.color_season) && (
+                    <Text variant="caption" color={colors.success} style={{ fontSize: 11 }}>
+                      ✓ Yakışır
+                    </Text>
+                  )}
                 </View>
               ))}
             </ScrollView>
@@ -412,6 +432,8 @@ export default function ProductScreen() {
             onPress={() => router.push({ pathname: '/post/new', params: { productId: product.id } })}
           />
         </View>
+
+        <QASection productId={product.id} />
 
         {/* Yorumlar */}
         <View style={{ gap: 12 }}>

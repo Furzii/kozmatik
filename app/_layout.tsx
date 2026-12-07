@@ -63,6 +63,7 @@ function AuthGate() {
         <Stack.Screen name="post/[id]" options={{ title: 'Paylaşım' }} />
         <Stack.Screen name="user/[id]" options={{ title: '' }} />
         <Stack.Screen name="posts" options={{ title: 'Paylaşımlar' }} />
+        <Stack.Screen name="color" options={{ title: 'Renk analizi' }} />
         <Stack.Screen name="note" options={{ title: '' }} />
         <Stack.Screen name="gift" options={{ title: 'Hediye bulucu' }} />
         <Stack.Screen name="reminders" options={{ title: 'Hatırlatıcılar' }} />

@@ -15,6 +15,7 @@ const ICONS: Record<InboxItem['type'], IconName> = {
   follow: 'person-add',
   price_target: 'pricetag',
   price_drop: 'trending-down',
+  answer: 'chatbubbles',
 };
 
 export default function NotificationsScreen() {

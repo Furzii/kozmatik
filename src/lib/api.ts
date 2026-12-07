@@ -34,6 +34,38 @@ export async function fetchCategoryBySlug(slug: string): Promise<Category | null
   return check(await supabase.from('categories').select('*').eq('slug', slug).maybeSingle()) as Category | null;
 }
 
+export interface Campaign {
+  id: number;
+  title: string;
+  description: string;
+  starts_on: string;
+  ends_on: string;
+  url: string | null;
+  store: { name: string } | null;
+}
+
+/** Şu an süren ve 45 gün içinde başlayacak kampanyalar */
+export async function fetchCampaigns(): Promise<Campaign[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const soon = new Date(Date.now() + 45 * 864e5).toISOString().slice(0, 10);
+  return check(
+    await supabase
+      .from('campaigns')
+      .select('id, title, description, starts_on, ends_on, url, store:stores(name)')
+      .gte('ends_on', today)
+      .lte('starts_on', soon)
+      .order('starts_on'),
+  ) as unknown as Campaign[];
+}
+
+/** Yerli markaların ürünleri (puana göre) */
+export async function fetchLocalBrandProducts(limit = 10): Promise<ProductSummary[]> {
+  const rows = check(
+    await supabase.from('products').select('id, brands!inner(is_local)').eq('brands.is_local', true).eq('is_active', true).limit(40),
+  ) as { id: string }[];
+  return rows.length ? searchProducts({ ids: rows.map((r) => r.id), sort: 'rating', limit }) : [];
+}
+
 export async function fetchSubCategories(parentId: number): Promise<Category[]> {
   return check(
     await supabase.from('categories').select('*').eq('parent_id', parentId).order('sort_order'),
@@ -78,7 +110,7 @@ export async function fetchProduct(id: string): Promise<ProductDetail> {
       .from('products')
       .select(
         `id, name, description, size_value, size_unit, image_urls, is_vegan, is_cruelty_free,
-         is_halal, is_organic, is_pregnancy_safe, avg_rating, review_count, notes_top, notes_heart, notes_base, fragrance_family,
+         is_halal, is_organic, is_pregnancy_safe, avg_rating, review_count, notes_top, notes_heart, notes_base, fragrance_family, recall_note,
          brand:brands(name, is_local),
          category:categories(id, name),
          shades:product_shades(id, name, hex, sort_order),

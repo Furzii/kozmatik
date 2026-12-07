@@ -6,6 +6,7 @@ import { timeAgo } from '@/lib/format';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Review } from '@/lib/types';
+import { ExpertBadge } from './QASection';
 import { Stars } from './Stars';
 import { Card, Text } from './ui';
 
@@ -52,10 +53,13 @@ export function ReviewCard({
           </Text>
         </View>
         <Pressable style={{ flex: 1 }} onPress={() => router.push(`/user/${review.user_id}`)}>
-          <Text variant="label">
-            {name}
-            {isMine ? ' (sen)' : ''}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Text variant="label">
+              {name}
+              {isMine ? ' (sen)' : ''}
+            </Text>
+            <ExpertBadge title={review.author?.expert_title} />
+          </View>
           <Text variant="caption" muted>
             {skin ? `${skin} cilt · ` : ''}
             {timeAgo(review.created_at)}

@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 
-export type InboxType = 'like' | 'comment' | 'follow' | 'price_target' | 'price_drop';
+export type InboxType = 'like' | 'comment' | 'follow' | 'price_target' | 'price_drop' | 'answer';
 
 export interface InboxItem {
   id: number;
@@ -40,6 +40,8 @@ export function inboxText(n: InboxItem): string {
       return `${who} paylaşımına yorum yaptı: "${n.body}"`;
     case 'follow':
       return `${who} seni takip etmeye başladı.`;
+    case 'answer':
+      return `${who} sorunu cevapladı: "${n.body}"`;
     default:
       return n.body;
   }

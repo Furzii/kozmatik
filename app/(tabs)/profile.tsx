@@ -150,6 +150,7 @@ export default function ProfileScreen() {
       </Card>
 
       <Card style={{ paddingVertical: 4 }}>
+        <Row icon="color-palette-outline" label={profile.color_season ? 'Renk analizim' : 'Renk analizi yap'} onPress={() => router.push('/color')} />
         <Row icon="sparkles-outline" label="Bakım rutinim" onPress={() => router.push('/routine')} />
         <Row icon="alarm-outline" label="Hatırlatıcılar" onPress={() => router.push('/reminders')} />
         <Row icon="images-outline" label="Paylaşımlarım ve takipçilerim" onPress={() => router.push(`/user/${profile.id}`)} />

@@ -57,6 +57,11 @@ export interface UserProfileInfo {
   following: number;
   posts: number;
   reviews: number;
+  expert_title: string | null;
+  helpful: number;
+  review_photos: number;
+  answers: number;
+  member_since: string;
 }
 
 export interface FeedQuery {

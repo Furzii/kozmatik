@@ -1,10 +1,12 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/PostCard';
 import { PostList } from '@/components/PostList';
 import { Button, Card, EmptyState, Loading, Text } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { badgesFor } from '@/lib/badges';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { fetchUserProfile, setBlock, setFollow, type UserProfileInfo } from '@/lib/social';
 import { useTheme } from '@/lib/theme';
@@ -88,6 +90,22 @@ export default function UserScreen() {
           </Text>
         ) : null}
       </View>
+      {badgesFor(info).length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
+          {badgesFor(info).map((b) => (
+            <View
+              key={b.key}
+              accessibilityLabel={`${b.label}: ${b.hint}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: b.special ? colors.successBg : colors.primarySoft }}
+            >
+              <Ionicons name={b.icon} size={13} color={b.special ? colors.success : colors.accent} />
+              <Text variant="caption" color={b.special ? colors.success : colors.accent}>
+                {b.label}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
       <View style={{ flexDirection: 'row', alignSelf: 'stretch' }}>
         <Stat n={info.posts} label="Paylaşım" />
         <Stat n={info.followers} label="Takipçi" />

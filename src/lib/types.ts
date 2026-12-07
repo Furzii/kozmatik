@@ -24,6 +24,8 @@ export interface Profile {
   hide_unsuitable: boolean;
   budget_max: number | null;
   onboarding_completed: boolean;
+  expert_title?: string | null;
+  color_season?: 'ilkbahar' | 'yaz' | 'sonbahar' | 'kis' | null;
 }
 
 export interface Allergen {
@@ -111,6 +113,7 @@ export interface ProductDetail {
   notes_heart: string[];
   notes_base: string[];
   fragrance_family: string | null;
+  recall_note: string | null;
   avg_rating: number;
   review_count: number;
   brand: { name: string; is_local: boolean };
@@ -132,6 +135,7 @@ export interface PublicProfile {
   username: string | null;
   avatar_url: string | null;
   skin_types: SkinType[];
+  expert_title?: string | null;
 }
 
 export interface Review {
