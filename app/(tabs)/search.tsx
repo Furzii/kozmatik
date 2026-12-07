@@ -1,6 +1,7 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProductRow } from '@/components/ProductCard';
 import { Chip, EmptyState, ErrorBox, Input, Text } from '@/components/ui';
@@ -96,15 +97,26 @@ export default function SearchScreen() {
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
-      <Input
-        icon="search"
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Ürün veya marka ara"
-        returnKeyType="search"
-        autoCorrect={false}
-        clearButtonMode="while-editing"
-      />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Input
+            icon="search"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Ürün veya marka ara"
+            returnKeyType="search"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+          />
+        </View>
+        <Pressable
+          onPress={() => router.push('/scan')}
+          accessibilityLabel="Barkod okut"
+          style={{ backgroundColor: colors.accent, borderRadius: 12, padding: 12 }}
+        >
+          <Ionicons name="barcode-outline" size={22} color={colors.onAccent} />
+        </Pressable>
+      </View>
 
       {category && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

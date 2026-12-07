@@ -101,7 +101,12 @@ export default function HomeScreen() {
           }}
         >
           <Ionicons name="search" size={18} color={colors.textMuted} />
-          <Text muted>Ruj, şampuan, marka ara...</Text>
+          <Text muted style={{ flex: 1 }}>
+            Ruj, şampuan, marka ara...
+          </Text>
+          <Pressable onPress={() => router.push('/scan')} hitSlop={10} accessibilityLabel="Barkod okut">
+            <Ionicons name="barcode-outline" size={22} color={colors.accent} />
+          </Pressable>
         </Pressable>
 
         {error && <ErrorBox message={error} onRetry={load} />}

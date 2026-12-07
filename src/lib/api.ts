@@ -203,6 +203,86 @@ export async function fetchDefaultListProductIds(userId: string, kind: ListKind)
     .map((i) => i.product_id);
 }
 
+export interface WishlistItem {
+  product_id: string;
+  target_price: number | null;
+  priority: 1 | 2;
+}
+
+export async function fetchWishlistItems(userId: string): Promise<WishlistItem[]> {
+  const row = check(
+    await supabase
+      .from('lists')
+      .select('id, list_items(product_id, target_price, priority)')
+      .eq('user_id', userId)
+      .eq('kind', 'wishlist')
+      .maybeSingle(),
+  ) as { id: string; list_items: WishlistItem[] } | null;
+  return row?.list_items ?? [];
+}
+
+export async function updateWishlistItem(
+  userId: string,
+  productId: string,
+  patch: { target_price?: number | null; priority?: 1 | 2 },
+) {
+  const list = check(
+    await supabase.from('lists').select('id').eq('user_id', userId).eq('kind', 'wishlist').single(),
+  ) as { id: string };
+  check(await supabase.from('list_items').update(patch).eq('list_id', list.id).eq('product_id', productId));
+}
+
+export interface StorePriceRow {
+  product_id: string;
+  price: number;
+  shipping_fee: number;
+  url: string;
+  store: { id: number; name: string };
+}
+
+/** Akıllı sepet için: verilen ürünlerin stoktaki tüm mağaza fiyatları */
+export async function fetchStorePrices(productIds: string[]): Promise<StorePriceRow[]> {
+  if (!productIds.length) return [];
+  return check(
+    await supabase
+      .from('product_prices')
+      .select('product_id, price, shipping_fee, url, store:stores(id, name)')
+      .in('product_id', productIds)
+      .eq('in_stock', true),
+  ) as unknown as StorePriceRow[];
+}
+
+export interface PricePoint {
+  price: number;
+  recorded_at: string;
+  store_id: number;
+}
+
+export async function fetchPriceHistory(productId: string, days = 90): Promise<PricePoint[]> {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  return check(
+    await supabase
+      .from('price_history')
+      .select('price, recorded_at, store_id')
+      .eq('product_id', productId)
+      .gte('recorded_at', since)
+      .order('recorded_at'),
+  ) as PricePoint[];
+}
+
+export async function fetchProductIdByBarcode(barcode: string): Promise<string | null> {
+  const row = check(
+    await supabase.from('products').select('id').eq('barcode', barcode).eq('is_active', true).maybeSingle(),
+  ) as { id: string } | null;
+  return row?.id ?? null;
+}
+
+export async function requestBarcode(barcode: string, userId: string) {
+  const res = await supabase.from('barcode_requests').insert({ barcode, user_id: userId });
+  // Aynı kişinin aynı barkodu tekrar bildirmesi hata sayılmaz
+  if (res.error && res.error.code !== '23505') throw new Error(res.error.message);
+}
+
 /** true: listeye eklendi, false: listeden çıkarıldı */
 export async function toggleDefaultList(productId: string, kind: 'wishlist' | 'favorites'): Promise<boolean> {
   return check(await supabase.rpc('toggle_default_list_item', { p_product_id: productId, p_kind: kind }));

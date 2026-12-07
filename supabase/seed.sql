@@ -252,3 +252,14 @@ select pg_temp.demo_product('demo-oje', 'pastel', 'oje', 'Demo Hızlı Kuruyan O
   array['PARFUM'],
   '[{"s":"gratis","p":59},{"s":"trendyol","p":64},{"s":"watsons","p":62}]',
   '[{"n":"Pudra","h":"#E8C4C0"},{"n":"Bordo","h":"#5E1224"}]');
+
+-- Demo fiyat geçmişi (yalnızca fiyat geçmişi grafiğini denemek için, uydurma)
+insert into public.price_history (product_id, store_id, price, recorded_at)
+select p.id, s.id, v.price, now() - make_interval(days => v.days_ago)
+  from (values
+    ('demo-mat-ruj', 'gratis', 95, 60), ('demo-mat-ruj', 'gratis', 89, 35), ('demo-mat-ruj', 'gratis', 82, 12),
+    ('demo-mat-ruj', 'trendyol', 110, 60), ('demo-mat-ruj', 'trendyol', 100, 20),
+    ('demo-fondoten', 'rossmann', 289, 70), ('demo-fondoten', 'rossmann', 339, 40), ('demo-fondoten', 'trendyol', 329, 70)
+  ) as v(slug, store, price, days_ago)
+  join public.products p on p.slug = v.slug
+  join public.stores s on s.slug = v.store;

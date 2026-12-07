@@ -2,8 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { PriceHistory } from '@/components/PriceHistory';
 import { PriceTable } from '@/components/PriceTable';
-import { ProductImage } from '@/components/ProductCard';
+import { ProductImage, ProductTile } from '@/components/ProductCard';
 import { ReviewCard } from '@/components/ReviewCard';
 import { Stars } from '@/components/Stars';
 import { Button, Card, Chip, ChipRow, EmptyState, ErrorBox, Loading, SectionHeader, Text } from '@/components/ui';
@@ -14,11 +15,12 @@ import {
   fetchProduct,
   fetchReviews,
   reportReview,
+  searchProducts,
   setVote,
 } from '@/lib/api';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
-import type { Conflict, ProductDetail, Review } from '@/lib/types';
+import type { Conflict, ProductDetail, ProductSummary, Review } from '@/lib/types';
 
 function SuitabilityBanner({ conflicts, hasAllergens }: { conflicts: Conflict[]; hasAllergens: boolean }) {
   const { colors, radius } = useTheme();
@@ -82,6 +84,7 @@ export default function ProductScreen() {
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [votes, setVotes] = useState<Record<string, boolean>>({});
+  const [alternatives, setAlternatives] = useState<ProductSummary[]>([]);
   const [mySkinOnly, setMySkinOnly] = useState(false);
   const [showAllIngredients, setShowAllIngredients] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,12 +104,22 @@ export default function ProductScreen() {
       const [p, c] = await Promise.all([fetchProduct(id), fetchConflicts(id)]);
       setProduct(p);
       setConflicts(c);
+      // Aynı kategoride, daha ucuz ve (alerjen girdiyse) sana uygun ürünler
+      const inStock = p.prices.filter((x) => x.in_stock).map((x) => Number(x.price));
+      const myMin = inStock.length ? Math.min(...inStock) : null;
+      searchProducts({ categoryId: p.category.id, onlySuitable: allergenIds.length > 0, sort: 'price_asc', limit: 12 })
+        .then((list) =>
+          setAlternatives(
+            list.filter((x) => x.id !== p.id && x.min_price != null && (myMin == null || Number(x.min_price) < myMin)).slice(0, 8),
+          ),
+        )
+        .catch(() => setAlternatives([]));
       await loadReviews(mySkinOnly);
     } catch (e) {
       setError((e as Error).message);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, loadReviews]);
+  }, [id, loadReviews, allergenIds.length]);
 
   // Yorum yazıp geri dönünce de güncellensin
   useFocusEffect(
@@ -250,7 +263,31 @@ export default function ProductScreen() {
         <View>
           <SectionHeader title="Fiyat karşılaştırma" />
           <PriceTable prices={product.prices} size={product.size_value} unit={product.size_unit} />
+          <View style={{ marginTop: 12 }}>
+            <PriceHistory
+              productId={product.id}
+              currentMin={(() => {
+                const s = product.prices.filter((x) => x.in_stock).map((x) => Number(x.price));
+                return s.length ? Math.min(...s) : null;
+              })()}
+            />
+          </View>
         </View>
+
+        {/* Daha ucuz alternatifler */}
+        {alternatives.length > 0 && (
+          <View>
+            <SectionHeader title="Daha ucuz alternatifler" />
+            <Text variant="caption" muted style={{ marginTop: -6, marginBottom: 12 }}>
+              Aynı kategoride{allergenIds.length > 0 ? ', sana uygun ve' : ''} daha uygun fiyatlı ürünler
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
+              {alternatives.map((a) => (
+                <ProductTile key={a.id} product={a} />
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         {/* Açıklama */}
         {product.description ? (

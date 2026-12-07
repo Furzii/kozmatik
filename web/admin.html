@@ -149,7 +149,9 @@ async function viewProducts(view) {
 }
 
 async function viewProduct(view, id) {
-  let p = { name: '', description: '', brand_id: '', category_id: '', size_value: '', size_unit: 'ml', barcode: '', image_urls: [], is_vegan: false, is_cruelty_free: false, is_halal: false, is_organic: false, is_pregnancy_safe: null, is_active: true, ingredients: [], shades: [], prices: [] };
+  const presetBarcode = typeof id === 'string' && id.startsWith('new:') ? id.slice(4) : '';
+  if (presetBarcode) id = null;
+  let p = { name: '', description: '', brand_id: '', category_id: '', size_value: '', size_unit: 'ml', barcode: presetBarcode, image_urls: [], is_vegan: false, is_cruelty_free: false, is_halal: false, is_organic: false, is_pregnancy_safe: null, is_active: true, ingredients: [], shades: [], prices: [] };
   if (id) {
     p = await q(sb.from('products').select('*, ingredients:product_ingredients(position, ingredient:ingredients(inci_name)), shades:product_shades(id,name,hex,sort_order), prices:product_prices(*)').eq('id', id).single());
     p.ingredients.sort((a, b) => a.position - b.position);
@@ -369,8 +371,13 @@ async function viewStats(view) {
     q(sb.from('products').select('id, product_prices(count)')).then((rs) => rs.filter((p) => !p.product_prices[0]?.count).length),
     count('reviews'), count('review_reports', (r) => r.eq('resolved', false)), count('ingredients', (r) => r.eq('description', '')),
   ]);
+  const missing = await q(sb.rpc('missing_barcodes'));
   const tile = (n, t) => `<div class="card"><div class="stat">${n}</div><div class="mut">${t}</div></div>`;
-  view.innerHTML = `<h2>İstatistik</h2><div class="grid">${tile(users, 'Kullanıcı')}${tile(newUsers, 'Son 7 günde katılan')}${tile(products, 'Ürün')}${tile(noPrice, 'Fiyatı olmayan ürün')}${tile(reviews, 'Yorum')}${tile(reports, 'Açık şikâyet')}${tile(emptyIng, 'Açıklaması boş içerik')}</div>`;
+  view.innerHTML = `<h2>İstatistik</h2><div class="grid">${tile(users, 'Kullanıcı')}${tile(newUsers, 'Son 7 günde katılan')}${tile(products, 'Ürün')}${tile(noPrice, 'Fiyatı olmayan ürün')}${tile(reviews, 'Yorum')}${tile(reports, 'Açık şikâyet')}${tile(emptyIng, 'Açıklaması boş içerik')}${tile(missing.length, 'İstenen eksik ürün')}</div>
+    <h3 style="margin-top:28px">Kullanıcıların okuttuğu ama katalogda olmayan ürünler</h3>
+    ${missing.length ? `<table><tr><th>Barkod</th><th>İsteyen kişi</th><th>Son istek</th><th></th></tr>${missing.map((m) => `<tr><td><b>${esc(m.barcode)}</b></td><td>${m.request_count}</td><td class="small">${new Date(m.last_requested).toLocaleString('tr-TR')}</td>
+      <td><button class="btn sec" data-add="${esc(m.barcode)}">Bu barkodla ürün ekle</button></td></tr>`).join('')}</table>` : '<p class="mut">Henüz istek yok.</p>'}`;
+  $$('[data-add]').forEach((b) => (b.onclick = () => go('product', 'new:' + b.dataset.add)));
 }
 
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') renderLogin(); });

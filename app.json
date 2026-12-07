@@ -12,7 +12,7 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Yorumlarına fotoğraf ekleyebilmen için galerine erişmemiz gerekiyor.",
-        "NSCameraUsageDescription": "Yorumlarına fotoğraf çekip ekleyebilmen için kameraya erişmemiz gerekiyor.",
+        "NSCameraUsageDescription": "Ürün barkodunu okutabilmen ve yorumlarına fotoğraf ekleyebilmen için kameraya erişmemiz gerekiyor.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -38,6 +38,13 @@
         "expo-image-picker",
         {
           "photosPermission": "Yorumlarına fotoğraf ekleyebilmen için galerine erişmemiz gerekiyor."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ürün barkodunu okutabilmen için kameraya erişmemiz gerekiyor.",
+          "recordAudioAndroid": false
         }
       ]
     ],
