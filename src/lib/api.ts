@@ -189,7 +189,7 @@ export async function deleteMyAccount() {
 // Listeler
 // ---------------------------------------------------------------------
 
-export async function fetchDefaultListProductIds(userId: string, kind: ListKind): Promise<string[]> {
+export async function fetchDefaultListProductIds(userId: string, kind: ListKind | 'bag'): Promise<string[]> {
   const rows = check(
     await supabase
       .from('lists')
@@ -203,34 +203,81 @@ export async function fetchDefaultListProductIds(userId: string, kind: ListKind)
     .map((i) => i.product_id);
 }
 
-export interface WishlistItem {
+export interface ListItemRow {
   product_id: string;
   target_price: number | null;
   priority: 1 | 2;
+  opened_at: string | null;
+  pao_months: number | null;
+  running_low: boolean;
+  created_at: string;
 }
 
-export async function fetchWishlistItems(userId: string): Promise<WishlistItem[]> {
-  const row = check(
+export interface UserList {
+  id: string;
+  kind: ListKind | 'bag';
+  name: string;
+  emoji: string | null;
+  is_public: boolean;
+  share_token: string;
+  list_items: ListItemRow[];
+}
+
+const KIND_ORDER: Record<string, number> = { wishlist: 0, favorites: 1, bag: 2, custom: 3 };
+
+export async function fetchMyLists(userId: string): Promise<UserList[]> {
+  const rows = check(
     await supabase
       .from('lists')
-      .select('id, list_items(product_id, target_price, priority)')
+      .select('id, kind, name, emoji, is_public, share_token, created_at, list_items(product_id, target_price, priority, opened_at, pao_months, running_low, created_at)')
       .eq('user_id', userId)
-      .eq('kind', 'wishlist')
-      .maybeSingle(),
-  ) as { id: string; list_items: WishlistItem[] } | null;
-  return row?.list_items ?? [];
+      .order('created_at'),
+  ) as (UserList & { created_at: string })[];
+  return rows.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 }
 
-export async function updateWishlistItem(
-  userId: string,
-  productId: string,
-  patch: { target_price?: number | null; priority?: 1 | 2 },
-) {
-  const list = check(
-    await supabase.from('lists').select('id').eq('user_id', userId).eq('kind', 'wishlist').single(),
-  ) as { id: string };
-  check(await supabase.from('list_items').update(patch).eq('list_id', list.id).eq('product_id', productId));
+export async function createList(userId: string, name: string, emoji: string | null): Promise<UserList> {
+  return check(
+    await supabase
+      .from('lists')
+      .insert({ user_id: userId, name: name.trim(), emoji, kind: 'custom' })
+      .select('id, kind, name, emoji, is_public, share_token, list_items(product_id, target_price, priority, opened_at, pao_months, running_low, created_at)')
+      .single(),
+  ) as UserList;
 }
+
+export async function updateList(listId: string, patch: { name?: string; emoji?: string | null; is_public?: boolean }) {
+  check(await supabase.from('lists').update(patch).eq('id', listId));
+}
+
+export async function deleteList(listId: string) {
+  check(await supabase.from('lists').delete().eq('id', listId));
+}
+
+export async function rotateShareToken(listId: string): Promise<string> {
+  return check(await supabase.rpc('rotate_share_token', { p_list_id: listId })) as string;
+}
+
+export async function addToList(listId: string, productId: string) {
+  const res = await supabase.from('list_items').insert({ list_id: listId, product_id: productId });
+  if (res.error && res.error.code !== '23505') throw new Error(res.error.message);
+}
+
+export async function removeFromList(listId: string, productId: string) {
+  check(await supabase.from('list_items').delete().eq('list_id', listId).eq('product_id', productId));
+}
+
+export async function updateListItem(
+  listId: string,
+  productId: string,
+  patch: Partial<Pick<ListItemRow, 'target_price' | 'priority' | 'opened_at' | 'pao_months' | 'running_low'>>,
+) {
+  check(await supabase.from('list_items').update(patch).eq('list_id', listId).eq('product_id', productId));
+}
+
+export type DefaultListKind = 'wishlist' | 'favorites' | 'bag';
+
+export const shareUrl = (token: string) => `https://kozmatik.vercel.app/liste#${token}`;
 
 export interface StorePriceRow {
   product_id: string;
@@ -284,7 +331,7 @@ export async function requestBarcode(barcode: string, userId: string) {
 }
 
 /** true: listeye eklendi, false: listeden çıkarıldı */
-export async function toggleDefaultList(productId: string, kind: 'wishlist' | 'favorites'): Promise<boolean> {
+export async function toggleDefaultList(productId: string, kind: DefaultListKind): Promise<boolean> {
   return check(await supabase.rpc('toggle_default_list_item', { p_product_id: productId, p_kind: kind }));
 }
 

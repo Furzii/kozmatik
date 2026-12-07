@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fetchDefaultListProductIds, fetchMyAllergenIds, fetchMyProfile, toggleDefaultList } from '@/lib/api';
+import { fetchDefaultListProductIds, fetchMyAllergenIds, fetchMyProfile, toggleDefaultList, type DefaultListKind } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
 
@@ -10,9 +10,10 @@ interface AuthState {
   allergenIds: number[];
   wishlistIds: Set<string>;
   favoriteIds: Set<string>;
+  bagIds: Set<string>;
   loading: boolean;
   refresh: () => Promise<void>;
-  toggleList: (productId: string, kind: 'wishlist' | 'favorites') => Promise<void>;
+  toggleList: (productId: string, kind: DefaultListKind) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -24,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [allergenIds, setAllergenIds] = useState<number[]>([]);
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [bagIds, setBagIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
   const loadUserData = useCallback(async (s: Session | null) => {
@@ -32,19 +34,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAllergenIds([]);
       setWishlistIds(new Set());
       setFavoriteIds(new Set());
+      setBagIds(new Set());
       return;
     }
     const uid = s.user.id;
-    const [p, a, w, f] = await Promise.all([
+    const [p, a, w, f, b] = await Promise.all([
       fetchMyProfile(uid),
       fetchMyAllergenIds(uid),
       fetchDefaultListProductIds(uid, 'wishlist'),
       fetchDefaultListProductIds(uid, 'favorites'),
+      fetchDefaultListProductIds(uid, 'bag'),
     ]);
     setProfile(p);
     setAllergenIds(a);
     setWishlistIds(new Set(w));
     setFavoriteIds(new Set(f));
+    setBagIds(new Set(b));
   }, []);
 
   useEffect(() => {
@@ -77,8 +82,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(() => loadUserData(session), [loadUserData, session]);
 
-  const toggleList = useCallback(async (productId: string, kind: 'wishlist' | 'favorites') => {
-    const setter = kind === 'wishlist' ? setWishlistIds : setFavoriteIds;
+  const toggleList = useCallback(async (productId: string, kind: DefaultListKind) => {
+    const setter = kind === 'wishlist' ? setWishlistIds : kind === 'favorites' ? setFavoriteIds : setBagIds;
     // İyimser güncelleme: kalp hemen dolsun, hata olursa geri al
     let wasIn = false;
     setter((prev) => {
@@ -106,8 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ session, profile, allergenIds, wishlistIds, favoriteIds, loading, refresh, toggleList, signOut }),
-    [session, profile, allergenIds, wishlistIds, favoriteIds, loading, refresh, toggleList, signOut],
+    () => ({ session, profile, allergenIds, wishlistIds, favoriteIds, bagIds, loading, refresh, toggleList, signOut }),
+    [session, profile, allergenIds, wishlistIds, favoriteIds, bagIds, loading, refresh, toggleList, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

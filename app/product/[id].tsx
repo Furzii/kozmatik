@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { ListPicker } from '@/components/ListPicker';
 import { PriceHistory } from '@/components/PriceHistory';
 import { PriceTable } from '@/components/PriceTable';
 import { ProductImage, ProductTile } from '@/components/ProductCard';
@@ -18,6 +19,7 @@ import {
   searchProducts,
   setVote,
 } from '@/lib/api';
+import { MAX_COMPARE, compareStore, useCompareIds } from '@/lib/compareStore';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Conflict, ProductDetail, ProductSummary, Review } from '@/lib/types';
@@ -85,6 +87,8 @@ export default function ProductScreen() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [votes, setVotes] = useState<Record<string, boolean>>({});
   const [alternatives, setAlternatives] = useState<ProductSummary[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const compareIds = useCompareIds();
   const [mySkinOnly, setMySkinOnly] = useState(false);
   const [showAllIngredients, setShowAllIngredients] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -224,6 +228,24 @@ export default function ProductScreen() {
                 <Chip key={b} label={b} tone="success" />
               ))}
             </ChipRow>
+          )}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button title="Listeye ekle" icon="add-circle-outline" variant="secondary" onPress={() => setPickerOpen(true)} style={{ flex: 1 }} />
+            <Button
+              title={compareIds.includes(product.id) ? 'Karşılaştırmada' : 'Karşılaştır'}
+              icon={compareIds.includes(product.id) ? 'checkmark' : 'git-compare-outline'}
+              variant="secondary"
+              onPress={() => {
+                const added = compareStore.toggle(product.id);
+                if (added && compareStore.get().length === 1) {
+                  Alert.alert('Karşılaştırmaya eklendi', `Başka bir ürünün sayfasında da "Karşılaştır"a bas. En fazla ${MAX_COMPARE} ürün yan yana görebilirsin.`);
+                }
+              }}
+              style={{ flex: 1 }}
+            />
+          </View>
+          {compareIds.length >= 2 && (
+            <Button title={`${compareIds.length} ürünü karşılaştır`} icon="git-compare" onPress={() => router.push('/compare')} />
           )}
           <SuitabilityBanner conflicts={conflicts} hasAllergens={allergenIds.length > 0} />
           {profile?.is_pregnant && product.is_pregnancy_safe === false && (
@@ -397,6 +419,7 @@ export default function ProductScreen() {
           )}
         </View>
       </ScrollView>
+      <ListPicker productId={product.id} visible={pickerOpen} onClose={() => setPickerOpen(false)} />
     </>
   );
 }

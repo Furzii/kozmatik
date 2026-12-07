@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kozmatik · İstek listesi</title>
+<meta property="og:title" content="Kozmatik istek listesi">
+<meta property="og:description" content="Bu listedeki ürünlerden birini hediye etmek ister misin?">
+<meta property="og:image" content="https://kozmatik.vercel.app/icon-180.png">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-180.png">
+<style>
+:root{--bg:#FBF6F2;--card:#fff;--alt:#F6ECE8;--ink:#2B1E24;--mut:#857379;--line:#EDE1DB;--acc:#6B2D4A;--onacc:#fff;--soft:#F7E3E4;--ok:#3F8A5F;--okbg:#E4F2E9}
+@media (prefers-color-scheme:dark){:root{--bg:#1A1416;--card:#251C20;--alt:#2E2328;--ink:#F5ECEF;--mut:#B29FA6;--line:#3A2D33;--acc:#E3A5B7;--onacc:#2B1E24;--soft:#3A2A30;--ok:#7FC79C;--okbg:#1F3328}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:28px 18px 60px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--acc);font:700 20px Georgia,serif;text-decoration:none}
+.brand img{width:34px;height:34px;border-radius:9px}
+h1{font:700 30px/1.15 Georgia,"Times New Roman",serif;margin:22px 0 4px}
+.mut{color:var(--mut)}.small{font-size:14px}
+.note{background:var(--soft);border-radius:14px;padding:12px 14px;font-size:14px;margin:16px 0 20px}
+.item{display:flex;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-bottom:12px}
+.item.done{opacity:.72}
+.ph{width:84px;height:84px;border-radius:14px;background:var(--soft);display:grid;place-items:center;font:700 30px Georgia,serif;color:var(--acc);flex:none;object-fit:cover}
+.body{flex:1;min-width:0}
+.br{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.nm{font-weight:600;margin:2px 0 4px}
+.price{color:var(--acc);font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button,a.b{font:600 14px/1.2 -apple-system,system-ui,"Segoe UI",sans-serif;border:0;border-radius:999px;padding:9px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+.p{background:var(--acc);color:var(--onacc)}.s{background:var(--soft);color:var(--acc)}
+.tag{display:inline-block;background:var(--okbg);color:var(--ok);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600}
+.hot{display:inline-block;background:var(--soft);color:var(--acc);border-radius:999px;padding:2px 8px;font-size:12px;margin-left:6px}
+.center{text-align:center;padding:60px 10px}
+</style>
+</head>
+<body>
+<main id="app"><p class="mut">Yükleniyor…</p></main>
+<script>
+const URL_ = 'https://eqlhulgaejapgikeeegr.supabase.co';
+const KEY = 'sb_publishable_9HeMxr9mSQLfAIFZMJr5NQ_8CFgGJ0G';
+const token = (location.hash || '').slice(1).replace(/[^a-f0-9]/gi, '');
+const app = document.getElementById('app');
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const tl = (n) => n == null ? '' : Number(n).toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' });
+const store = { get: () => { try { return localStorage.getItem('kozmatik-ad') || ''; } catch { return ''; } }, set: (v) => { try { localStorage.setItem('kozmatik-ad', v); } catch {} } };
+
+async function rpc(fn, body) {
+  const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((j && j.message) || 'Bir sorun oluştu');
+  return j;
+}
+
+function header() {
+  return `<a class="brand" href="/"><img src="/icon-180.png" alt="">Kozmatik</a>`;
+}
+
+async function load() {
+  if (!token) { app.innerHTML = header() + `<div class="center"><h1>Link eksik</h1><p class="mut">Bu liste linki tam değil. Sana gönderilen linkin tamamını açtığından emin ol.</p></div>`; return; }
+  let data;
+  try { data = await rpc('get_shared_list', { p_token: token }); }
+  catch (e) { app.innerHTML = header() + `<div class="center"><h1>Liste açılamadı</h1><p class="mut">${esc(e.message)}</p><button class="s" onclick="load()">Tekrar dene</button></div>`; return; }
+  if (!data) { app.innerHTML = header() + `<div class="center"><h1>Bu liste artık paylaşılmıyor</h1><p class="mut">Liste sahibi paylaşımı kapatmış ya da link değişmiş olabilir.</p></div>`; return; }
+  const me = store.get();
+  const owner = esc(data.owner_name || 'Arkadaşın');
+  const open = data.items.filter((i) => !i.claimed).length;
+  document.title = `${data.name} · Kozmatik`;
+  app.innerHTML = header() + `
+    <h1>${esc(data.emoji || '')} ${esc(data.name)}</h1>
+    <p class="mut">${owner} adlı kişinin listesi · ${data.items.length} ürün${data.items.length ? `, ${open} tanesi henüz alınmadı` : ''}</p>
+    <div class="note">Bir ürünü hediye edeceksen <b>"Bunu ben alıyorum"</b>a bas. Başkaları aynı ürünü almaz, ${owner} ise kimin neyi aldığını görmez. Liste sahibiysen sürprizi bozmamak için bu sayfaya bakma.</div>
+    ${data.items.length ? data.items.map((i) => {
+      const mine = i.claimed && me && i.claimer && i.claimer.toLocaleLowerCase('tr-TR') === me.toLocaleLowerCase('tr-TR');
+      return `<div class="item ${i.claimed ? 'done' : ''}">
+        ${i.image_url ? `<img class="ph" src="${esc(i.image_url)}" alt="">` : `<div class="ph">${esc((i.name || '?').replace(/^Demo\s+/i, '').charAt(0))}</div>`}
+        <div class="body"><div class="br" lang="en">${esc(i.brand)}${i.priority === 1 ? '<span class="hot">Çok istiyor</span>' : ''}</div>
+          <div class="nm">${esc(i.name)}</div>
+          ${i.min_price != null ? `<div><span class="price">${tl(i.min_price)}</span> <span class="mut small">en ucuz ${esc(i.min_store)}</span></div>` : '<div class="mut small">Şu an stokta görünmüyor</div>'}
+          <div class="row">
+            ${i.claimed
+              ? `<span class="tag">✓ ${mine ? 'Bunu sen alıyorsun' : esc(i.claimer) + ' alıyor'}</span>${mine ? `<button class="s" data-un="${i.product_id}">Vazgeçtim</button>` : ''}`
+              : `<button class="p" data-claim="${i.product_id}">Bunu ben alıyorum</button>${i.min_url ? `<a class="b s" href="${esc(i.min_url)}" target="_blank" rel="noopener">Mağazaya git</a>` : ''}`}
+          </div></div></div>`;
+    }).join('') : '<p class="mut">Liste şimdilik boş.</p>'}
+    <p class="mut small" style="margin-top:28px;text-align:center">Kozmatik: sana uygun kozmetiği bul, en ucuz yerden al.</p>`;
+  app.querySelectorAll('[data-claim]').forEach((b) => b.onclick = async () => {
+    let name = store.get();
+    if (!name) { name = (prompt('Adın ne? Diğer arkadaşlar bu ürünü senin aldığını görecek.') || '').trim(); if (!name) return; store.set(name.slice(0, 40)); }
+    b.disabled = true; b.textContent = 'İşaretleniyor…';
+    try { const ok = await rpc('claim_gift', { p_token: token, p_product_id: b.dataset.claim, p_name: name }); if (!ok) alert('Bu ürünü az önce başka biri işaretlemiş.'); }
+    catch (e) { alert(e.message); }
+    load();
+  });
+  app.querySelectorAll('[data-un]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await rpc('unclaim_gift', { p_token: token, p_product_id: b.dataset.un, p_name: store.get() }); } catch (e) { alert(e.message); }
+    load();
+  });
+}
+window.addEventListener('hashchange', load);
+load();
+</script>
+</body>
+</html>

@@ -85,7 +85,11 @@ supabase/
 | `ingredients`, `ingredient_allergens` | İçerik sözlüğü ve hangi içeriğin hangi alerjen grubuna girdiği |
 | `stores`, `product_prices`, `price_history` | Mağazalar, güncel fiyatlar, fiyat geçmişi |
 | `reviews`, `review_votes`, `review_reports` | Yorumlar, faydalı oyları, şikâyetler |
-| `lists`, `list_items` | İstediklerim, Favorilerim ve ileride özel listeler |
+| `lists`, `list_items` | İstediklerim, Favorilerim, Çantam (ürün ömrü) ve özel listeler |
+| `gift_claims` | Paylaşılan listede "bunu ben alıyorum" işaretleri (liste sahibi görmez) |
+| `barcode_requests` | Okutulup katalogda bulunamayan barkodlar |
+
+Web sayfaları (`web/`, Vercel): `/kur` test kurulumu, `/admin` yönetim paneli, `/liste#<anahtar>` paylaşılan hediye listesi.
 
 Önemli fonksiyonlar:
 

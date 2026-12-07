@@ -1,222 +1,392 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BagItemModal, ListFormModal, TargetPriceModal } from '@/components/ListModals';
 import { ProductRow } from '@/components/ProductCard';
 import { SmartCart } from '@/components/SmartCart';
-import { Button, Card, EmptyState, ErrorBox, Input, Text } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorBox, Text, type IconName } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { fetchWishlistItems, searchProducts, updateWishlistItem, type WishlistItem } from '@/lib/api';
+import {
+  createList,
+  deleteList,
+  fetchMyLists,
+  rotateShareToken,
+  searchProducts,
+  shareUrl,
+  updateList,
+  updateListItem,
+  type ListItemRow,
+  type UserList,
+} from '@/lib/api';
+import { expiryInfo, expiryLabel } from '@/lib/bag';
 import { formatPrice } from '@/lib/format';
 import { useTheme } from '@/lib/theme';
 import type { ProductSummary } from '@/lib/types';
 
-type Tab = 'wishlist' | 'favorites';
+type Selected = 'wishlist' | 'favorites' | 'bag' | string; // özel listeler için liste id'si
 
-/** Hedef fiyat girme penceresi */
-function TargetPriceModal({
-  product,
-  current,
-  onClose,
-  onSave,
-}: {
-  product: ProductSummary | null;
-  current: number | null;
-  onClose: () => void;
-  onSave: (value: number | null) => Promise<void>;
-}) {
-  const { colors, radius, spacing } = useTheme();
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
+const DEFAULTS: { key: 'wishlist' | 'favorites' | 'bag'; name: string; icon: IconName }[] = [
+  { key: 'wishlist', name: 'İstediklerim', icon: 'heart' },
+  { key: 'favorites', name: 'Favorilerim', icon: 'star' },
+  { key: 'bag', name: 'Çantam', icon: 'bag-handle' },
+];
 
-  const save = async (v: number | null) => {
-    setBusy(true);
-    try {
-      await onSave(v);
-      onClose();
-    } catch (e) {
-      Alert.alert('Kaydedilemedi', (e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+function MiniChip({ icon, label, active, tone, onPress }: { icon: IconName; label: string; active?: boolean; tone?: 'ok' | 'warn' | 'soon'; onPress?: () => void }) {
+  const { colors, radius } = useTheme();
+  const bg = tone === 'ok' ? colors.successBg : tone === 'warn' ? colors.warningBg : active ? colors.accent : colors.cardAlt;
+  const fg = tone === 'ok' ? colors.success : tone === 'warn' ? colors.warning : active ? colors.onAccent : tone === 'soon' ? colors.star : colors.textMuted;
   return (
-    <Modal visible={!!product} transparent animationType="fade" onRequestClose={onClose} onShow={() => setValue(current ? String(current) : '')}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: spacing.xl }}>
-          <Pressable onPress={() => undefined} style={{ backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.xl, gap: 14 }}>
-            <Text variant="title">Hedef fiyat</Text>
-            <Text muted>
-              {product?.name}
-              {product?.min_price != null ? ` şu an en ucuz ${formatPrice(product.min_price)}.` : ''} Fiyat hedefinin altına
-              düşünce listende işaretlenir.
-            </Text>
-            <Input
-              value={value}
-              onChangeText={(t) => setValue(t.replace(/[^0-9,.]/g, ''))}
-              keyboardType="decimal-pad"
-              placeholder="Örn. 70"
-              icon="pricetag-outline"
-              autoFocus
-            />
-            <Button
-              title="Kaydet"
-              loading={busy}
-              onPress={() => {
-                const n = Number(value.replace(',', '.'));
-                if (!n || n <= 0) return Alert.alert('Geçersiz tutar', 'Sıfırdan büyük bir fiyat yaz.');
-                save(Math.round(n * 100) / 100);
-              }}
-            />
-            {current != null && <Button title="Hedefi kaldır" variant="ghost" onPress={() => save(null)} />}
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: bg }}
+    >
+      <Ionicons name={icon} size={14} color={fg} />
+      <Text variant="caption" color={fg}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
 export default function ListsScreen() {
   const { colors, spacing, radius, fonts } = useTheme();
-  const { session, wishlistIds, favoriteIds } = useAuth();
+  const { session, wishlistIds, favoriteIds, bagIds } = useAuth();
   const userId = session?.user.id;
-  const [tab, setTab] = useState<Tab>('wishlist');
-  const [items, setItems] = useState<ProductSummary[]>([]);
-  const [meta, setMeta] = useState<Map<string, WishlistItem>>(new Map());
+
+  const [lists, setLists] = useState<UserList[]>([]);
+  const [selected, setSelected] = useState<Selected>('wishlist');
+  const [products, setProducts] = useState<Map<string, ProductSummary>>(new Map());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<ProductSummary | null>(null);
+  const [targetFor, setTargetFor] = useState<ProductSummary | null>(null);
+  const [bagFor, setBagFor] = useState<ProductSummary | null>(null);
+  const [listForm, setListForm] = useState<null | 'new' | 'edit'>(null);
 
-  const ids = [...(tab === 'wishlist' ? wishlistIds : favoriteIds)];
+  const isDefault = selected === 'wishlist' || selected === 'favorites' || selected === 'bag';
+  const list = lists.find((l) => (isDefault ? l.kind === selected : l.id === selected)) ?? null;
+
+  // Varsayılan listelerde, kalp/yıldız anında tepki versin diye ürünleri bağlamdan al
+  const ids = useMemo(() => {
+    if (selected === 'wishlist') return [...wishlistIds];
+    if (selected === 'favorites') return [...favoriteIds];
+    if (selected === 'bag') return [...bagIds];
+    return list?.list_items.map((i) => i.product_id) ?? [];
+  }, [selected, wishlistIds, favoriteIds, bagIds, list]);
   const idsKey = ids.join(',');
 
-  const loadMeta = useCallback(async () => {
+  const load = useCallback(async () => {
     if (!userId) return;
-    const rows = await fetchWishlistItems(userId);
-    setMeta(new Map(rows.map((r) => [r.product_id, r])));
+    setError(null);
+    try {
+      setLists(await fetchMyLists(userId));
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }, [userId]);
 
   useFocusEffect(
     useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
       let active = true;
-      const list = idsKey ? idsKey.split(',') : [];
-      if (!list.length) {
-        setItems([]);
-        return;
-      }
+      // Fiyatlar değişmiş olabilir: ekrana her dönüşte listedeki ürünleri tazele
+      const wanted = idsKey ? idsKey.split(',') : [];
+      if (!wanted.length) return;
       setLoading(true);
-      setError(null);
-      Promise.all([searchProducts({ ids: list, limit: 50 }), tab === 'wishlist' ? loadMeta() : Promise.resolve()])
-        .then(([res]) => {
+      searchProducts({ ids: wanted, limit: 50 })
+        .then((res) => {
           if (!active) return;
-          const order = new Map(list.map((id, i) => [id, i]));
-          setItems(res.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)));
+          setProducts((prev) => {
+            const next = new Map(prev);
+            res.forEach((p) => next.set(p.id, p));
+            return next;
+          });
         })
         .catch((e: Error) => active && setError(e.message))
         .finally(() => active && setLoading(false));
       return () => {
         active = false;
       };
-    }, [idsKey, tab, loadMeta]),
+    }, [idsKey]),
   );
 
-  // Kalp kaldırılınca anında düşsün; istek listesinde "çok istiyorum" olanlar üstte
-  const visible = items
-    .filter((p) => ids.includes(p.id))
-    .sort((a, b) => (tab === 'wishlist' ? (meta.get(a.id)?.priority ?? 2) - (meta.get(b.id)?.priority ?? 2) : 0));
-  const reached = visible.filter((p) => {
-    const t = meta.get(p.id)?.target_price;
-    return t != null && p.min_price != null && Number(p.min_price) <= Number(t);
-  });
+  const itemOf = (productId: string): ListItemRow | undefined => list?.list_items.find((i) => i.product_id === productId);
 
-  const update = async (productId: string, patch: { target_price?: number | null; priority?: 1 | 2 }) => {
-    if (!userId) return;
-    await updateWishlistItem(userId, productId, patch);
-    setMeta((prev) => {
-      const next = new Map(prev);
-      const cur = next.get(productId) ?? { product_id: productId, target_price: null, priority: 2 as const };
-      next.set(productId, { ...cur, ...patch } as WishlistItem);
-      return next;
-    });
+  const patchItem = async (productId: string, patch: Partial<ListItemRow>) => {
+    if (!list) return;
+    await updateListItem(list.id, productId, patch);
+    setLists((prev) =>
+      prev.map((l) =>
+        l.id !== list.id ? l : { ...l, list_items: l.list_items.map((i) => (i.product_id === productId ? { ...i, ...patch } : i)) },
+      ),
+    );
   };
 
-  const renderWishlistExtras = (p: ProductSummary) => {
-    const m = meta.get(p.id);
-    const target = m?.target_price ?? null;
+  const visible = ids
+    .map((id) => products.get(id))
+    .filter((p): p is ProductSummary => !!p)
+    .sort((a, b) => {
+      if (selected === 'bag') {
+        const ea = expiryInfo(itemOf(a.id)?.opened_at ?? null, itemOf(a.id)?.pao_months ?? null).daysLeft ?? 9999;
+        const eb = expiryInfo(itemOf(b.id)?.opened_at ?? null, itemOf(b.id)?.pao_months ?? null).daysLeft ?? 9999;
+        return ea - eb;
+      }
+      return (itemOf(a.id)?.priority ?? 2) - (itemOf(b.id)?.priority ?? 2);
+    });
+
+  // ---- paylaşım ----
+  const share = async () => {
+    if (!list) return;
+    try {
+      if (!list.is_public) {
+        await updateList(list.id, { is_public: true });
+        setLists((prev) => prev.map((l) => (l.id === list.id ? { ...l, is_public: true } : l)));
+      }
+      await Share.share({
+        message: `${list.emoji ?? ''} ${list.name} listeme göz at, istersen birini bana alabilirsin: ${shareUrl(list.share_token)}`.trim(),
+      });
+    } catch (e) {
+      Alert.alert('Paylaşılamadı', (e as Error).message);
+    }
+  };
+
+  const stopSharing = () =>
+    Alert.alert('Paylaşımı kapat', 'Link artık açılmayacak. Tekrar paylaşırsan yeni bir link oluşur.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Kapat',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await updateList(list!.id, { is_public: false });
+            const token = await rotateShareToken(list!.id);
+            setLists((prev) => prev.map((l) => (l.id === list!.id ? { ...l, is_public: false, share_token: token } : l)));
+          } catch (e) {
+            Alert.alert('Kapatılamadı', (e as Error).message);
+          }
+        },
+      },
+    ]);
+
+  const listMenu = () =>
+    Alert.alert(list!.name, undefined, [
+      { text: 'Adını değiştir', onPress: () => setListForm('edit') },
+      {
+        text: 'Listeyi sil',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert('Liste silinsin mi?', 'Listedeki ürünler silinmez, yalnızca liste kaldırılır.', [
+            { text: 'Vazgeç', style: 'cancel' },
+            {
+              text: 'Sil',
+              style: 'destructive',
+              onPress: async () => {
+                try {
+                  await deleteList(list!.id);
+                  setSelected('wishlist');
+                  load();
+                } catch (e) {
+                  Alert.alert('Silinemedi', (e as Error).message);
+                }
+              },
+            },
+          ]),
+      },
+      { text: 'Vazgeç', style: 'cancel' },
+    ]);
+
+  // ---- satır ekleri ----
+  const wishlistExtras = (p: ProductSummary) => {
+    const it = itemOf(p.id);
+    const target = it?.target_price ?? null;
     const hit = target != null && p.min_price != null && Number(p.min_price) <= Number(target);
-    const urgent = m?.priority === 1;
+    const urgent = it?.priority === 1;
     return (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-        <Pressable
-          onPress={() => update(p.id, { priority: urgent ? 2 : 1 }).catch((e: Error) => Alert.alert('Kaydedilemedi', e.message))}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-            paddingVertical: 6,
-            paddingHorizontal: 12,
-            borderRadius: radius.pill,
-            backgroundColor: urgent ? colors.accent : colors.cardAlt,
-          }}
-        >
-          <Ionicons name={urgent ? 'flame' : 'flame-outline'} size={14} color={urgent ? colors.onAccent : colors.textMuted} />
-          <Text variant="caption" color={urgent ? colors.onAccent : colors.textMuted}>
-            Çok istiyorum
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setEditing(p)}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-            paddingVertical: 6,
-            paddingHorizontal: 12,
-            borderRadius: radius.pill,
-            backgroundColor: hit ? colors.successBg : colors.cardAlt,
-          }}
-        >
-          <Ionicons name={hit ? 'checkmark-circle' : 'pricetag-outline'} size={14} color={hit ? colors.success : colors.textMuted} />
-          <Text variant="caption" color={hit ? colors.success : colors.textMuted}>
-            {target == null ? 'Hedef fiyat koy' : hit ? `Hedefine düştü! (${formatPrice(target)})` : `Hedef: ${formatPrice(target)}`}
-          </Text>
-        </Pressable>
+        <MiniChip
+          icon={urgent ? 'flame' : 'flame-outline'}
+          label="Çok istiyorum"
+          active={urgent}
+          onPress={() => patchItem(p.id, { priority: urgent ? 2 : 1 }).catch((e: Error) => Alert.alert('Kaydedilemedi', e.message))}
+        />
+        {selected === 'wishlist' && (
+          <MiniChip
+            icon={hit ? 'checkmark-circle' : 'pricetag-outline'}
+            tone={hit ? 'ok' : undefined}
+            label={target == null ? 'Hedef fiyat koy' : hit ? `Hedefine düştü! (${formatPrice(target)})` : `Hedef: ${formatPrice(target)}`}
+            onPress={() => setTargetFor(p)}
+          />
+        )}
       </View>
     );
   };
 
+  const bagExtras = (p: ProductSummary) => {
+    const it = itemOf(p.id);
+    const info = expiryInfo(it?.opened_at ?? null, it?.pao_months ?? null);
+    const low = !!it?.running_low;
+    return (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+        <MiniChip
+          icon={info.status === 'expired' ? 'alert-circle' : info.status === 'soon' ? 'hourglass-outline' : 'calendar-outline'}
+          tone={info.status === 'expired' ? 'warn' : info.status === 'soon' ? 'soon' : undefined}
+          label={expiryLabel(info)}
+          onPress={() => setBagFor(p)}
+        />
+        <MiniChip
+          icon={low ? 'battery-dead' : 'battery-half-outline'}
+          label={low ? `Bitiyor · en ucuz ${formatPrice(p.min_price)}` : 'Bitmek üzere'}
+          active={low}
+          onPress={() => patchItem(p.id, { running_low: !low }).catch((e: Error) => Alert.alert('Kaydedilemedi', e.message))}
+        />
+      </View>
+    );
+  };
+
+  // ---- üst bilgi kartları ----
+  const header = () => {
+    const parts: ReactNode[] = [];
+    if (error) parts.push(<ErrorBox key="e" message={error} onRetry={load} />);
+
+    if (selected === 'wishlist') {
+      const reached = visible.filter((p) => {
+        const t = itemOf(p.id)?.target_price;
+        return t != null && p.min_price != null && Number(p.min_price) <= Number(t);
+      });
+      if (reached.length)
+        parts.push(
+          <Card key="r" style={{ backgroundColor: colors.successBg, borderColor: colors.successBg, flexDirection: 'row', gap: 10 }}>
+            <Ionicons name="sparkles" size={20} color={colors.success} />
+            <Text color={colors.success} style={{ flex: 1 }}>
+              {reached.length === 1 ? `${reached[0].name} hedef fiyatına düştü!` : `${reached.length} ürün hedef fiyatına düştü!`}
+            </Text>
+          </Card>,
+        );
+    }
+
+    if (selected === 'bag' && visible.length) {
+      const infos = visible.map((p) => expiryInfo(itemOf(p.id)?.opened_at ?? null, itemOf(p.id)?.pao_months ?? null));
+      const expired = infos.filter((i) => i.status === 'expired').length;
+      const soon = infos.filter((i) => i.status === 'soon').length;
+      const low = visible.filter((p) => itemOf(p.id)?.running_low).length;
+      parts.push(
+        <Card key="b" style={{ gap: 6 }}>
+          <Text variant="subtitle">Çantanda {visible.length} ürün var</Text>
+          {expired > 0 && <Text color={colors.warning}>{expired} ürünün kullanım süresi doldu, yenilemeni öneririz.</Text>}
+          {soon > 0 && <Text color={colors.star}>{soon} ürünün süresi 30 gün içinde doluyor.</Text>}
+          {low > 0 && <Text muted>{low} ürün bitmek üzere. Ürüne dokunup en ucuz mağazayı görebilirsin.</Text>}
+          {!expired && !soon && !low && <Text muted>Her şey yolunda. Açtığın ürünlerin tarihini girersen süresi dolunca seni uyarırız.</Text>}
+        </Card>,
+      );
+    }
+
+    if ((selected === 'wishlist' || !isDefault) && list) {
+      parts.push(
+        <View key="s" style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title={list.is_public ? 'Linki paylaş' : 'Listeyi paylaş'} icon="share-outline" variant="secondary" onPress={share} style={{ flex: 1 }} />
+          {list.is_public && <Button title="Paylaşımı kapat" variant="ghost" onPress={stopSharing} />}
+        </View>,
+      );
+      if (list.is_public)
+        parts.push(
+          <Text key="sh" variant="caption" muted style={{ marginTop: -4 }}>
+            Linki açan kişi listeni görebilir ve "bunu ben alıyorum" diye işaretleyebilir. Kimin neyi aldığını sen görmezsin,
+            sürpriz bozulmaz.
+          </Text>,
+        );
+    }
+
+    if ((selected === 'wishlist' || !isDefault) && visible.length) parts.push(<SmartCart key="c" products={visible} />);
+    return <View style={{ gap: 12, marginBottom: visible.length ? 16 : 0 }}>{parts}</View>;
+  };
+
+  const emptyText: Record<string, [IconName, string, string]> = {
+    wishlist: ['heart-outline', 'İstek listen boş', 'Beğendiğin ürünlerde kalbe dokun, burada toplansın.'],
+    favorites: ['star-outline', 'Henüz favorin yok', 'Tekrar tekrar aldığın ürünleri ürün sayfasındaki yıldızla favorilerine ekle.'],
+    bag: ['bag-handle-outline', 'Çantan boş', 'Kullandığın ürünleri ürün sayfasındaki "Listeye ekle" ile Çantam\'a ekle. Açtığın tarihi girersen süresi dolunca seni uyarırız.'],
+  };
+  const [eIcon, eTitle, eText] = emptyText[isDefault ? selected : ''] ?? ['list-outline', 'Bu liste boş', 'Ürün sayfasındaki "Listeye ekle" ile bu listeye ürün ekleyebilirsin.'];
+
+  const customLists = lists.filter((l) => l.kind === 'custom');
+  const countOf = (key: string) =>
+    key === 'wishlist' ? wishlistIds.size : key === 'favorites' ? favoriteIds.size : key === 'bag' ? bagIds.size : 0;
+
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ padding: spacing.lg, paddingBottom: spacing.sm, gap: spacing.md }}>
-        <Text variant="display">Listelerim</Text>
-        <View style={{ flexDirection: 'row', backgroundColor: colors.cardAlt, borderRadius: radius.pill, padding: 4 }}>
-          {(
-            [
-              ['wishlist', 'İstediklerim', wishlistIds.size],
-              ['favorites', 'Favorilerim', favoriteIds.size],
-            ] as const
-          ).map(([key, label, count]) => (
-            <Pressable
-              key={key}
-              onPress={() => setTab(key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: tab === key }}
-              style={{
-                flex: 1,
-                paddingVertical: 10,
-                borderRadius: radius.pill,
-                alignItems: 'center',
-                backgroundColor: tab === key ? colors.card : 'transparent',
-              }}
-            >
-              <Text style={{ fontFamily: fonts.semibold, color: tab === key ? colors.accent : colors.textMuted }}>
-                {label} ({count})
-              </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text variant="display" style={{ flex: 1 }}>
+            Listelerim
+          </Text>
+          {!isDefault && list && (
+            <Pressable onPress={listMenu} hitSlop={10} style={{ marginRight: 16 }} accessibilityLabel="Liste seçenekleri">
+              <Ionicons name="ellipsis-horizontal-circle-outline" size={26} color={colors.accent} />
             </Pressable>
-          ))}
+          )}
+          <Pressable onPress={() => setListForm('new')} hitSlop={10} accessibilityLabel="Yeni liste">
+            <Ionicons name="add-circle" size={30} color={colors.accent} />
+          </Pressable>
         </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {DEFAULTS.map((d) => {
+            const on = selected === d.key;
+            return (
+              <Pressable
+                key={d.key}
+                onPress={() => setSelected(d.key)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingVertical: 9,
+                  paddingHorizontal: 14,
+                  borderRadius: radius.pill,
+                  backgroundColor: on ? colors.accent : colors.card,
+                  borderWidth: 1,
+                  borderColor: on ? colors.accent : colors.border,
+                }}
+              >
+                <Ionicons name={d.icon} size={15} color={on ? colors.onAccent : colors.accent} />
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: on ? colors.onAccent : colors.text }}>
+                  {d.name} ({countOf(d.key)})
+                </Text>
+              </Pressable>
+            );
+          })}
+          {customLists.map((l) => {
+            const on = selected === l.id;
+            return (
+              <Pressable
+                key={l.id}
+                onPress={() => setSelected(l.id)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingVertical: 9,
+                  paddingHorizontal: 14,
+                  borderRadius: radius.pill,
+                  backgroundColor: on ? colors.accent : colors.card,
+                  borderWidth: 1,
+                  borderColor: on ? colors.accent : colors.border,
+                }}
+              >
+                <Text style={{ fontSize: 14 }}>{l.emoji ?? '📝'}</Text>
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: on ? colors.onAccent : colors.text }}>
+                  {l.name} ({l.list_items.length})
+                </Text>
+                {l.is_public && <Ionicons name="link" size={13} color={on ? colors.onAccent : colors.textMuted} />}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <FlatList
@@ -225,40 +395,17 @@ export default function ListsScreen() {
         renderItem={({ item }) => (
           <View>
             <ProductRow product={item} />
-            {tab === 'wishlist' && renderWishlistExtras(item)}
+            {selected === 'bag' ? bagExtras(item) : selected !== 'favorites' ? wishlistExtras(item) : null}
           </View>
         )}
         ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
         contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.sm, paddingBottom: 48 }}
-        ListHeaderComponent={
-          <View style={{ gap: 12, marginBottom: visible.length ? 16 : 0 }}>
-            {error && <ErrorBox message={error} />}
-            {tab === 'wishlist' && reached.length > 0 && (
-              <Card style={{ backgroundColor: colors.successBg, borderColor: colors.successBg, flexDirection: 'row', gap: 10 }}>
-                <Ionicons name="sparkles" size={20} color={colors.success} />
-                <Text color={colors.success} style={{ flex: 1 }}>
-                  {reached.length === 1
-                    ? `${reached[0].name} hedef fiyatına düştü!`
-                    : `${reached.length} ürün hedef fiyatına düştü!`}
-                </Text>
-              </Card>
-            )}
-            {tab === 'wishlist' && visible.length > 0 && <SmartCart products={visible} />}
-          </View>
-        }
+        ListHeaderComponent={header()}
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator color={colors.accent} style={{ marginTop: 32 }} />
           ) : (
-            <EmptyState
-              icon={tab === 'wishlist' ? 'heart-outline' : 'star-outline'}
-              title={tab === 'wishlist' ? 'İstek listen boş' : 'Henüz favorin yok'}
-              text={
-                tab === 'wishlist'
-                  ? 'Beğendiğin ürünlerde kalbe dokun, burada toplansın.'
-                  : 'Tekrar tekrar aldığın ürünleri ürün sayfasındaki yıldızla favorilerine ekle.'
-              }
-            >
+            <EmptyState icon={eIcon} title={eTitle} text={eText}>
               <Button title="Ürünleri keşfet" variant="secondary" onPress={() => router.push('/(tabs)/search')} />
             </EmptyState>
           )
@@ -266,10 +413,34 @@ export default function ListsScreen() {
       />
 
       <TargetPriceModal
-        product={editing}
-        current={editing ? meta.get(editing.id)?.target_price ?? null : null}
-        onClose={() => setEditing(null)}
-        onSave={(v) => update(editing!.id, { target_price: v })}
+        product={targetFor}
+        current={targetFor ? itemOf(targetFor.id)?.target_price ?? null : null}
+        onClose={() => setTargetFor(null)}
+        onSave={(v) => patchItem(targetFor!.id, { target_price: v })}
+      />
+      <BagItemModal
+        product={bagFor}
+        openedAt={bagFor ? itemOf(bagFor.id)?.opened_at ?? null : null}
+        pao={bagFor ? itemOf(bagFor.id)?.pao_months ?? null : null}
+        onClose={() => setBagFor(null)}
+        onSave={(patch) => patchItem(bagFor!.id, patch)}
+      />
+      <ListFormModal
+        visible={listForm !== null}
+        title={listForm === 'edit' ? 'Listeyi düzenle' : 'Yeni liste'}
+        initialName={listForm === 'edit' ? list?.name ?? '' : ''}
+        initialEmoji={listForm === 'edit' ? list?.emoji ?? '🎁' : '🎁'}
+        onClose={() => setListForm(null)}
+        onSave={async (name, emoji) => {
+          if (listForm === 'edit' && list) {
+            await updateList(list.id, { name, emoji });
+            await load();
+          } else if (userId) {
+            const created = await createList(userId, name, emoji);
+            setLists((prev) => [...prev, created]);
+            setSelected(created.id);
+          }
+        }}
       />
     </SafeAreaView>
   );

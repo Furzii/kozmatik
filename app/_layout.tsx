@@ -57,6 +57,7 @@ function AuthGate() {
         <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="product/[id]" options={{ title: '' }} />
         <Stack.Screen name="review/[productId]" options={{ title: 'Yorum yaz', presentation: 'modal' }} />
+        <Stack.Screen name="compare" options={{ title: 'Karşılaştır' }} />
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         <Stack.Screen name="profile-edit" options={{ title: 'Cilt profilim', presentation: 'modal' }} />
       </Stack>
