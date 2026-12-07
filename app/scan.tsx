@@ -4,7 +4,7 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Text } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { fetchProductIdByBarcode, requestBarcode } from '@/lib/api';
@@ -22,6 +22,7 @@ export default function ScanScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [state, setState] = useState<State>({ kind: 'scanning' });
   const busy = useRef(false);
+  const insets = useSafeAreaInsets();
 
   const onScanned = async ({ data }: BarcodeScanningResult) => {
     if (busy.current) return;
@@ -46,14 +47,30 @@ export default function ScanScreen() {
     setState({ kind: 'scanning' });
   };
 
+  // Güvenli alanın (çentik / Dynamic Island) altında, kolay erişilen geri düğmesi
   const close = (
     <Pressable
-      onPress={() => router.back()}
-      hitSlop={12}
-      accessibilityLabel="Kapat"
-      style={{ position: 'absolute', top: spacing.md, right: spacing.lg, zIndex: 2, backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 20, padding: 6 }}
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+      hitSlop={14}
+      accessibilityRole="button"
+      accessibilityLabel="Geri"
+      style={{
+        position: 'absolute',
+        top: insets.top + 12,
+        left: spacing.lg,
+        zIndex: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        backgroundColor: 'rgba(0,0,0,0.55)',
+        borderRadius: 22,
+        paddingVertical: 8,
+        paddingLeft: 10,
+        paddingRight: 16,
+      }}
     >
-      <Ionicons name="close" size={26} color="#fff" />
+      <Ionicons name="chevron-back" size={22} color="#fff" />
+      <Text style={{ color: '#fff', fontWeight: '600' }}>Geri</Text>
     </Pressable>
   );
 
@@ -87,8 +104,8 @@ export default function ScanScreen() {
         barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'] }}
         onBarcodeScanned={state.kind === 'scanning' ? onScanned : undefined}
       />
+      {close}
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
-        {close}
         {/* Nişan çerçevesi */}
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: '78%', aspectRatio: 1.6, borderWidth: 3, borderColor: colors.primary, borderRadius: radius.lg }} />
@@ -126,6 +143,7 @@ export default function ScanScreen() {
                   />
                 )}
                 <Button title="Başka ürün okut" variant="secondary" onPress={again} />
+                <Button title="Kapat" variant="ghost" onPress={() => router.back()} />
               </>
             )}
             {state.kind === 'error' && (
