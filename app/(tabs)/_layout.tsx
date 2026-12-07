@@ -5,6 +5,7 @@ import type { IconName } from '@/components/ui';
 
 const tabs: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
   { name: 'index', title: 'Keşfet', icon: 'sparkles-outline', iconActive: 'sparkles' },
+  { name: 'feed', title: 'Akış', icon: 'images-outline', iconActive: 'images' },
   { name: 'search', title: 'Ara', icon: 'search-outline', iconActive: 'search' },
   { name: 'lists', title: 'Listelerim', icon: 'heart-outline', iconActive: 'heart' },
   { name: 'profile', title: 'Profil', icon: 'person-outline', iconActive: 'person' },

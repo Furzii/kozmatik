@@ -88,6 +88,8 @@ supabase/
 | `lists`, `list_items` | İstediklerim, Favorilerim, Çantam (ürün ömrü) ve özel listeler |
 | `gift_claims` | Paylaşılan listede "bunu ben alıyorum" işaretleri (liste sahibi görmez) |
 | `barcode_requests` | Okutulup katalogda bulunamayan barkodlar |
+| `posts`, `post_products`, `post_likes`, `post_comments` | Sosyal akış: fotoğraflı paylaşımlar, ürün etiketleri, beğeni, yorum |
+| `follows`, `blocks`, `content_reports` | Takip, engelleme (iki yönlü gizler), paylaşım ve yorum şikâyetleri |
 
 Web sayfaları (`web/`, Vercel): `/kur` test kurulumu, `/admin` yönetim paneli, `/liste#<anahtar>` paylaşılan hediye listesi.
 

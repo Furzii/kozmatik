@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { timeAgo } from '@/lib/format';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
@@ -50,7 +51,7 @@ export function ReviewCard({
             {name.charAt(0).toLocaleUpperCase('tr-TR')}
           </Text>
         </View>
-        <View style={{ flex: 1 }}>
+        <Pressable style={{ flex: 1 }} onPress={() => router.push(`/user/${review.user_id}`)}>
           <Text variant="label">
             {name}
             {isMine ? ' (sen)' : ''}
@@ -59,7 +60,7 @@ export function ReviewCard({
             {skin ? `${skin} cilt · ` : ''}
             {timeAgo(review.created_at)}
           </Text>
-        </View>
+        </Pressable>
         <Stars value={review.rating} size={13} />
       </View>
 

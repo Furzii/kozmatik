@@ -108,7 +108,7 @@ function renderLogin() {
 }
 
 // ---------- iskelet ----------
-const VIEWS = [['products', 'Ürünler'], ['brands', 'Markalar'], ['ingredients', 'İçerikler'], ['reviews', 'Yorumlar'], ['reports', 'Şikâyetler'], ['stats', 'İstatistik']];
+const VIEWS = [['products', 'Ürünler'], ['brands', 'Markalar'], ['ingredients', 'İçerikler'], ['reviews', 'Yorumlar'], ['reports', 'Şikâyetler'], ['posts', 'Paylaşımlar'], ['stats', 'İstatistik']];
 function shell() {
   app.innerHTML = `<header><h1>Kozmatik</h1><nav>${VIEWS.map(([k, t]) => `<button data-v="${k}">${t}</button>`).join('')}</nav>
     <span class="mut small">${esc(S.email)}</span><button class="btn sec" id="out">Çıkış</button></header><main id="view"></main>`;
@@ -121,7 +121,7 @@ function go(v, arg) {
   $$('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   const view = $('#view');
   view.innerHTML = '<p class="mut">Yükleniyor…</p>';
-  ({ products: viewProducts, product: viewProduct, brands: viewBrands, ingredients: viewIngredients, reviews: viewReviews, reports: viewReports, stats: viewStats })[v](view, arg).catch((e) => (view.innerHTML = `<p class="pill warn">Hata: ${esc(e.message)}</p>`));
+  ({ products: viewProducts, product: viewProduct, brands: viewBrands, ingredients: viewIngredients, reviews: viewReviews, reports: viewReports, posts: viewPosts, stats: viewStats })[v](view, arg).catch((e) => (view.innerHTML = `<p class="pill warn">Hata: ${esc(e.message)}</p>`));
 }
 
 // ---------- ürünler ----------
@@ -362,6 +362,48 @@ async function viewReports(view) {
   $$('[data-close]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('review_reports').update({ resolved: true }).eq('id', b.dataset.close)); go('reports'); })));
 }
 
+// ---------- paylaşımlar (sosyal akış) ----------
+async function viewPosts(view) {
+  const [reps, posts] = await Promise.all([
+    q(sb.from('content_reports').select('*, post:posts(id, body, photo_urls, status, user_id, created_at), comment:post_comments(id, body, status, user_id, post_id, created_at)').eq('resolved', false).order('created_at', { ascending: false })),
+    q(sb.from('posts').select('id, body, photo_urls, status, user_id, created_at, like_count, comment_count').order('created_at', { ascending: false }).limit(100)),
+  ]);
+  const who = await authors([...posts.map((p) => p.user_id), ...reps.flatMap((r) => [r.reporter_id, r.post?.user_id, r.comment?.user_id])].filter(Boolean));
+  const st = (s) => ({ published: '<span class="pill ok">Yayında</span>', hidden: '<span class="pill warn">Gizli</span>', pending: '<span class="pill">Bekliyor</span>' })[s];
+  const photos = (urls) => urls?.length ? `<div class="row" style="margin-top:6px">${urls.map((u) => `<a href="${esc(u)}" target="_blank"><img class="th" src="${esc(u)}" alt=""></a>`).join('')}</div>` : '';
+  view.innerHTML = `<h2>Açık şikâyetler (${reps.length})</h2>
+    ${reps.length ? `<table><tr><th>Tarih</th><th>Tür</th><th>Yazan</th><th>İçerik</th><th>Şikâyet</th><th></th></tr>${reps.map((r) => {
+      const t = r.post || r.comment; if (!t) return '';
+      const kind = r.post ? 'post' : 'comment';
+      return `<tr><td class="small">${new Date(r.created_at).toLocaleString('tr-TR')}</td><td>${r.post ? 'Paylaşım' : 'Yorum'}<br>${st(t.status)}</td>
+        <td>${esc(who.get(t.user_id)?.display_name || '—')}</td><td>${esc(t.body)}${photos(t.photo_urls)}</td>
+        <td><span class="pill warn">${esc(r.reason)}</span><div class="small mut">${esc(who.get(r.reporter_id)?.display_name || '')}</div></td>
+        <td><div style="display:grid;gap:6px"><button class="btn sec" data-hide="${kind}:${t.id}" data-rep="${r.id}">Gizle ve kapat</button>
+          <button class="btn warn" data-del="${kind}:${t.id}">Sil</button><button class="btn sec" data-close="${r.id}">Şikâyeti kapat</button></div></td></tr>`;
+    }).join('')}</table>` : '<p class="mut">Bekleyen şikâyet yok.</p>'}
+    <h2 style="margin-top:32px">Son paylaşımlar</h2>
+    ${posts.length ? `<table><tr><th>Tarih</th><th>Yazan</th><th>Paylaşım</th><th>♥ / 💬</th><th>Durum</th><th></th></tr>${posts.map((p) => `<tr>
+      <td class="small">${new Date(p.created_at).toLocaleString('tr-TR')}</td><td>${esc(who.get(p.user_id)?.display_name || '—')}</td>
+      <td>${esc(p.body)}${photos(p.photo_urls)}</td><td>${p.like_count} / ${p.comment_count}</td><td>${st(p.status)}</td>
+      <td><div style="display:grid;gap:6px">${p.status === 'published' ? `<button class="btn sec" data-hide="post:${p.id}">Gizle</button>` : `<button class="btn sec" data-show="${p.id}">Yayınla</button>`}
+        <button class="btn warn" data-del="post:${p.id}">Sil</button></div></td></tr>`).join('')}</table>` : '<p class="mut">Henüz paylaşım yok.</p>'}`;
+  const table = (k) => (k === 'post' ? 'posts' : 'post_comments');
+  $$('[data-hide]').forEach((b) => (b.onclick = guard(async () => {
+    const [k, id] = b.dataset.hide.split(':');
+    await q(sb.from(table(k)).update({ status: 'hidden' }).eq('id', id));
+    await q(sb.from('content_reports').update({ resolved: true }).eq(k === 'post' ? 'post_id' : 'comment_id', id));
+    toast('Gizlendi'); go('posts');
+  })));
+  $$('[data-show]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('posts').update({ status: 'published' }).eq('id', b.dataset.show)); toast('Yayında'); go('posts'); })));
+  $$('[data-del]').forEach((b) => (b.onclick = guard(async () => {
+    if (!confirm('Kalıcı olarak silinsin mi?')) return;
+    const [k, id] = b.dataset.del.split(':');
+    await q(sb.from(table(k)).delete().eq('id', id));
+    toast('Silindi'); go('posts');
+  })));
+  $$('[data-close]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('content_reports').update({ resolved: true }).eq('id', b.dataset.close)); go('posts'); })));
+}
+
 // ---------- istatistik ----------
 async function viewStats(view) {
   const count = async (t, f) => { let rq = sb.from(t).select('*', { count: 'exact', head: true }); if (f) rq = f(rq); const { count: c, error } = await rq; if (error) throw new Error(error.message); return c; };
@@ -369,7 +411,7 @@ async function viewStats(view) {
   const [users, newUsers, products, noPrice, reviews, reports, emptyIng] = await Promise.all([
     count('profiles'), count('profiles', (r) => r.gte('created_at', week)), count('products'),
     q(sb.from('products').select('id, product_prices(count)')).then((rs) => rs.filter((p) => !p.product_prices[0]?.count).length),
-    count('reviews'), count('review_reports', (r) => r.eq('resolved', false)), count('ingredients', (r) => r.eq('description', '')),
+    count('reviews'), count('review_reports', (r) => r.eq('resolved', false)).then(async (n) => n + (await count('content_reports', (r) => r.eq('resolved', false)))), count('ingredients', (r) => r.eq('description', '')),
   ]);
   const missing = await q(sb.rpc('missing_barcodes'));
   const tile = (n, t) => `<div class="card"><div class="stat">${n}</div><div class="mut">${t}</div></div>`;

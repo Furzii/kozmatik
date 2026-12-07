@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Image } from 'expo-image';
 import { ListPicker } from '@/components/ListPicker';
 import { PriceHistory } from '@/components/PriceHistory';
 import { PriceTable } from '@/components/PriceTable';
@@ -20,6 +21,7 @@ import {
   setVote,
 } from '@/lib/api';
 import { MAX_COMPARE, compareStore, useCompareIds } from '@/lib/compareStore';
+import { fetchFeed, type Post } from '@/lib/social';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Conflict, ProductDetail, ProductSummary, Review } from '@/lib/types';
@@ -88,6 +90,7 @@ export default function ProductScreen() {
   const [votes, setVotes] = useState<Record<string, boolean>>({});
   const [alternatives, setAlternatives] = useState<ProductSummary[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [posts, setPosts] = useState<Post[]>([]);
   const compareIds = useCompareIds();
   const [mySkinOnly, setMySkinOnly] = useState(false);
   const [showAllIngredients, setShowAllIngredients] = useState(false);
@@ -108,6 +111,7 @@ export default function ProductScreen() {
       const [p, c] = await Promise.all([fetchProduct(id), fetchConflicts(id)]);
       setProduct(p);
       setConflicts(c);
+      fetchFeed({ productId: p.id, limit: 6 }).then(setPosts).catch(() => setPosts([]));
       // Aynı kategoride, daha ucuz ve (alerjen girdiyse) sana uygun ürünler
       const inStock = p.prices.filter((x) => x.in_stock).map((x) => Number(x.price));
       const myMin = inStock.length ? Math.min(...inStock) : null;
@@ -366,6 +370,45 @@ export default function ProductScreen() {
             </Card>
           </View>
         )}
+
+        {/* Bu ürünle yapılan paylaşımlar */}
+        <View>
+          <SectionHeader
+            title="Paylaşımlar"
+            action={posts.length ? 'Tümünü gör' : undefined}
+            onAction={() => router.push({ pathname: '/posts', params: { productId: product.id, name: product.name } })}
+          />
+          {posts.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {posts.map((p) => (
+                <Pressable key={p.id} onPress={() => router.push(`/post/${p.id}`)} style={{ width: 120, gap: 4 }}>
+                  {p.photo_urls[0] ? (
+                    <Image source={{ uri: p.photo_urls[0] }} style={{ width: 120, height: 120, borderRadius: 12, backgroundColor: colors.cardAlt }} />
+                  ) : (
+                    <View style={{ width: 120, height: 120, borderRadius: 12, backgroundColor: colors.primarySoft, padding: 10 }}>
+                      <Text variant="caption" numberOfLines={6}>
+                        {p.body}
+                      </Text>
+                    </View>
+                  )}
+                  <Text variant="caption" muted numberOfLines={1}>
+                    {p.author.display_name} · ♥ {p.like_count}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : (
+            <Text muted style={{ marginBottom: 4 }}>
+              Bu ürünle henüz paylaşım yapılmadı.
+            </Text>
+          )}
+          <Button
+            title="Bu ürünle paylaş"
+            icon="camera-outline"
+            variant="ghost"
+            onPress={() => router.push({ pathname: '/post/new', params: { productId: product.id } })}
+          />
+        </View>
 
         {/* Yorumlar */}
         <View style={{ gap: 12 }}>
