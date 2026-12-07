@@ -7,9 +7,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { setupNotificationHandling } from '@/lib/reminders';
 import { useTheme } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
+setupNotificationHandling();
 
 /** Oturum ve onboarding durumuna göre doğru ekrana yönlendirir. */
 function AuthGate() {
@@ -61,6 +63,10 @@ function AuthGate() {
         <Stack.Screen name="post/[id]" options={{ title: 'Paylaşım' }} />
         <Stack.Screen name="user/[id]" options={{ title: '' }} />
         <Stack.Screen name="posts" options={{ title: 'Paylaşımlar' }} />
+        <Stack.Screen name="note" options={{ title: '' }} />
+        <Stack.Screen name="gift" options={{ title: 'Hediye bulucu' }} />
+        <Stack.Screen name="reminders" options={{ title: 'Hatırlatıcılar' }} />
+        <Stack.Screen name="notifications" options={{ title: 'Bildirimler' }} />
         <Stack.Screen name="routine" options={{ title: 'Bakım rutinim' }} />
         <Stack.Screen name="compare" options={{ title: 'Karşılaştır' }} />
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal' }} />

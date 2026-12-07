@@ -13,7 +13,8 @@
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Yorumlarına fotoğraf ekleyebilmen için galerine erişmemiz gerekiyor.",
         "NSCameraUsageDescription": "Ürün barkodunu okutabilmen ve yorumlarına fotoğraf ekleyebilmen için kameraya erişmemiz gerekiyor.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "Bulunduğun yerin UV indeksi ve nem oranına göre bakım önerisi verebilmemiz için konumuna erişmemiz gerekiyor."
       }
     },
     "android": {
@@ -46,7 +47,14 @@
           "cameraPermission": "Ürün barkodunu okutabilmen için kameraya erişmemiz gerekiyor.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Bulunduğun yerin UV indeksi ve nem oranına göre bakım önerisi verebilmemiz için konumuna erişmemiz gerekiyor."
+        }
+      ],
+      "./plugins/withoutPushEntitlement"
     ],
     "icon": "./assets/icon.png"
   }

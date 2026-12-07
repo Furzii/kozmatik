@@ -107,6 +107,10 @@ export interface ProductDetail {
   is_halal: boolean;
   is_organic: boolean;
   is_pregnancy_safe: boolean | null;
+  notes_top: string[];
+  notes_heart: string[];
+  notes_base: string[];
+  fragrance_family: string | null;
   avg_rating: number;
   review_count: number;
   brand: { name: string; is_local: boolean };

@@ -30,6 +30,10 @@ export async function fetchTopCategories(): Promise<Category[]> {
   );
 }
 
+export async function fetchCategoryBySlug(slug: string): Promise<Category | null> {
+  return check(await supabase.from('categories').select('*').eq('slug', slug).maybeSingle()) as Category | null;
+}
+
 export async function fetchSubCategories(parentId: number): Promise<Category[]> {
   return check(
     await supabase.from('categories').select('*').eq('parent_id', parentId).order('sort_order'),
@@ -74,7 +78,7 @@ export async function fetchProduct(id: string): Promise<ProductDetail> {
       .from('products')
       .select(
         `id, name, description, size_value, size_unit, image_urls, is_vegan, is_cruelty_free,
-         is_halal, is_organic, is_pregnancy_safe, avg_rating, review_count,
+         is_halal, is_organic, is_pregnancy_safe, avg_rating, review_count, notes_top, notes_heart, notes_base, fragrance_family,
          brand:brands(name, is_local),
          category:categories(id, name),
          shades:product_shades(id, name, hex, sort_order),
@@ -93,6 +97,23 @@ export async function fetchProduct(id: string): Promise<ProductDetail> {
     return Number(a.price) + Number(a.shipping_fee) - (Number(b.price) + Number(b.shipping_fee));
   });
   return data;
+}
+
+export async function fetchSimilarFragrances(productId: string): Promise<(ProductSummary & { shared: string[] })[]> {
+  const rows = check(await supabase.rpc('similar_fragrances', { p_product_id: productId, p_limit: 8 })) as { id: string; score: number; shared: string[] }[];
+  if (!rows.length) return [];
+  const products = await searchProducts({ ids: rows.map((r) => r.id), limit: 20 });
+  return rows
+    .map((r) => {
+      const p = products.find((x) => x.id === r.id);
+      return p ? { ...p, shared: r.shared } : null;
+    })
+    .filter((x): x is ProductSummary & { shared: string[] } => !!x);
+}
+
+export async function fetchProductsWithNote(note: string): Promise<ProductSummary[]> {
+  const ids = check(await supabase.rpc('products_with_note', { p_note: note })) as string[];
+  return ids.length ? searchProducts({ ids, limit: 50, sort: 'rating' }) : [];
 }
 
 export async function fetchConflicts(productId: string): Promise<Conflict[]> {

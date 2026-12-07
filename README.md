@@ -92,6 +92,8 @@ supabase/
 | `follows`, `blocks`, `content_reports` | Takip, engelleme (iki yönlü gizler), paylaşım ve yorum şikâyetleri |
 | `moderation_terms` | Yasaklı kelimeler (panelden yönetilir); linkli içerik de engellenir, 3 farklı şikâyette içerik otomatik gizlenir |
 | `routine_steps`, `routine_checks` | Sabah/akşam bakım rutini adımları ve günlük işaretler |
+| `notifications` | Uygulama içi bildirimler (beğeni, yorum, takip, hedef fiyat, indirim); tetikleyicilerle oluşur |
+| `products.notes_*`, `fragrance_family` | Parfüm notaları ve koku ailesi; `similar_fragrances()` benzer kokuları bulur |
 
 Web sayfaları (`web/`, Vercel): `/kur` test kurulumu, `/admin` yönetim paneli, `/liste#<anahtar>` paylaşılan hediye listesi.
 

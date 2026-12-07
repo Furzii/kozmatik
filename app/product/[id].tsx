@@ -3,6 +3,7 @@ import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { Image } from 'expo-image';
+import { FragranceSection } from '@/components/FragranceSection';
 import { ListPicker } from '@/components/ListPicker';
 import { PriceHistory } from '@/components/PriceHistory';
 import { PriceTable } from '@/components/PriceTable';
@@ -284,6 +285,8 @@ export default function ProductScreen() {
             </ScrollView>
           </View>
         )}
+
+        <FragranceSection product={product} />
 
         {/* Fiyat karşılaştırma */}
         <View>

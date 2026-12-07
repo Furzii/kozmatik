@@ -263,3 +263,17 @@ select p.id, s.id, v.price, now() - make_interval(days => v.days_ago)
   ) as v(slug, store, price, days_ago)
   join public.products p on p.slug = v.slug
   join public.stores s on s.slug = v.store;
+
+-- Demo parfümler ve koku notaları (uydurma)
+select pg_temp.demo_product('demo-cicek-parfum', 'farmasi', 'kadin-parfum', 'Demo Çiçek Bahçesi EDP',
+  'Gül ve yasemin ağırlıklı, yumuşak çiçeksi parfüm. (Demo ürün)', 50, 'ml', false, true, false,
+  array['ALCOHOL DENAT.','PARFUM','AQUA','LINALOOL','LIMONENE'],
+  '[{"s":"trendyol","p":449},{"s":"hepsiburada","p":429},{"s":"boyner","p":469}]');
+select pg_temp.demo_product('demo-odunsu-parfum', 'golden-rose', 'kadin-parfum', 'Demo Sandal Ağacı EDP',
+  'Sıcak, odunsu ve hafif baharatlı akşam parfümü. (Demo ürün)', 50, 'ml', false, true, false,
+  array['ALCOHOL DENAT.','PARFUM','AQUA','LINALOOL'],
+  '[{"s":"trendyol","p":389},{"s":"gratis","p":359},{"s":"n11","p":372}]');
+
+update public.products set notes_top = '{portakal}', notes_heart = '{yasemin}', notes_base = '{vanilya,misk}', fragrance_family = 'gurme' where slug = 'demo-body-mist';
+update public.products set notes_top = '{bergamot,armut}', notes_heart = '{gül,yasemin}', notes_base = '{misk,vanilya}', fragrance_family = 'ciceksi' where slug = 'demo-cicek-parfum';
+update public.products set notes_top = '{pembe biber,bergamot}', notes_heart = '{lavanta,iris}', notes_base = '{sandal ağacı,sedir,misk}', fragrance_family = 'odunsu' where slug = 'demo-odunsu-parfum';

@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProductTile } from '@/components/ProductCard';
 import { ErrorBox, SectionHeader, Text, type IconName } from '@/components/ui';
+import { WeatherCard } from '@/components/WeatherCard';
 import { useAuth } from '@/context/AuthContext';
 import { fetchTopCategories, searchProducts } from '@/lib/api';
+import { unreadCount } from '@/lib/inbox';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Category, ProductSummary } from '@/lib/types';
@@ -38,6 +40,13 @@ export default function HomeScreen() {
   const [budget, setBudget] = useState<ProductSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      unreadCount().then(setUnread);
+    }, []),
+  );
 
   const load = useCallback(async () => {
     setError(null);
@@ -81,9 +90,19 @@ export default function HomeScreen() {
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.xl, paddingBottom: 48 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
-        <View style={{ gap: 4 }}>
-          <Text muted>{greeting()},</Text>
-          <Text variant="display">{profile?.display_name || 'güzel insan'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+          <View style={{ gap: 4, flex: 1 }}>
+            <Text muted>{greeting()},</Text>
+            <Text variant="display">{profile?.display_name || 'güzel insan'}</Text>
+          </View>
+          <Pressable onPress={() => router.push('/notifications')} hitSlop={10} accessibilityLabel={`Bildirimler, ${unread} okunmamış`} style={{ padding: 6 }}>
+            <Ionicons name={unread ? 'notifications' : 'notifications-outline'} size={26} color={colors.accent} />
+            {unread > 0 && (
+              <View style={{ position: 'absolute', top: 0, right: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.warning, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{unread > 99 ? '99+' : unread}</Text>
+              </View>
+            )}
+          </Pressable>
         </View>
 
         <Pressable
@@ -111,6 +130,8 @@ export default function HomeScreen() {
 
         {error && <ErrorBox message={error} onRetry={load} />}
 
+        <WeatherCard />
+
         <Pressable
           onPress={() => router.push('/routine')}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.primarySoft, borderRadius: radius.lg, padding: 16 }}
@@ -120,6 +141,20 @@ export default function HomeScreen() {
             <Text variant="subtitle">{new Date().getHours() < 15 ? 'Sabah' : 'Akşam'} rutinin</Text>
             <Text variant="caption" muted>
               Adımlarını işaretle, serini koru
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.accent} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => router.push('/gift')}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.border }}
+        >
+          <Ionicons name="gift-outline" size={26} color={colors.accent} />
+          <View style={{ flex: 1 }}>
+            <Text variant="subtitle">Hediye bulucu</Text>
+            <Text variant="caption" muted>
+              Kime, bütçe ve zevke göre hediye önerisi
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color={colors.accent} />

@@ -151,7 +151,7 @@ async function viewProducts(view) {
 async function viewProduct(view, id) {
   const presetBarcode = typeof id === 'string' && id.startsWith('new:') ? id.slice(4) : '';
   if (presetBarcode) id = null;
-  let p = { name: '', description: '', brand_id: '', category_id: '', size_value: '', size_unit: 'ml', barcode: presetBarcode, image_urls: [], is_vegan: false, is_cruelty_free: false, is_halal: false, is_organic: false, is_pregnancy_safe: null, is_active: true, ingredients: [], shades: [], prices: [] };
+  let p = { name: '', description: '', brand_id: '', category_id: '', size_value: '', size_unit: 'ml', barcode: presetBarcode, image_urls: [], is_vegan: false, is_cruelty_free: false, is_halal: false, is_organic: false, is_pregnancy_safe: null, is_active: true, notes_top: [], notes_heart: [], notes_base: [], fragrance_family: null, ingredients: [], shades: [], prices: [] };
   if (id) {
     p = await q(sb.from('products').select('*, ingredients:product_ingredients(position, ingredient:ingredients(inci_name)), shades:product_shades(id,name,hex,sort_order), prices:product_prices(*)').eq('id', id).single());
     p.ingredients.sort((a, b) => a.position - b.position);
@@ -181,6 +181,14 @@ async function viewProduct(view, id) {
 
     <div><h3>İçindekiler (INCI)</h3><label>Ambalajdaki sırayla, virgülle ya da her satıra bir tane. Sözlükte olmayan içerikler otomatik eklenir; açıklamasını İçerikler sekmesinden yazabilirsin.</label>
       <textarea name="ingredients">${esc(p.ingredients.map((x) => x.ingredient.inci_name).join(', '))}</textarea></div>
+
+    <div><h3>Koku notaları <span class="mut small">(parfüm, body mist, deodorant için; virgülle ayır)</span></h3>
+      <div class="grid">
+        <div><label>Üst notalar</label><input name="notes_top" value="${esc((p.notes_top || []).join(', '))}" placeholder="bergamot, armut"></div>
+        <div><label>Orta notalar</label><input name="notes_heart" value="${esc((p.notes_heart || []).join(', '))}" placeholder="gül, yasemin"></div>
+        <div><label>Alt notalar</label><input name="notes_base" value="${esc((p.notes_base || []).join(', '))}" placeholder="misk, vanilya"></div>
+        <div><label>Koku ailesi</label><select name="fragrance_family"><option value="">—</option>${[['ciceksi','Çiçeksi'],['odunsu','Odunsu'],['amber','Amber / oryantal'],['taze','Taze / narenciye'],['gurme','Gurme / tatlı'],['aromatik','Aromatik'],['meyveli','Meyveli']].map(([v, t]) => `<option value="${v}" ${p.fragrance_family === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      </div></div>
 
     <div><h3>Renkler</h3><label>Her satıra bir renk: <code>Ad | #RRGGBB</code></label>
       <textarea name="shades" style="min-height:60px">${esc(p.shades.map((s) => `${s.name}${s.hex ? ' | ' + s.hex : ''}`).join('\n'))}</textarea></div>
@@ -220,6 +228,10 @@ async function viewProduct(view, id) {
         barcode: f.barcode.value.trim() || null, image_urls: f.image_urls.value.split('\n').map((s) => s.trim()).filter(Boolean),
         is_active: f.is_active.checked, is_vegan: f.is_vegan.checked, is_cruelty_free: f.is_cruelty_free.checked, is_halal: f.is_halal.checked, is_organic: f.is_organic.checked,
         is_pregnancy_safe: f.is_pregnancy_safe.value === '' ? null : f.is_pregnancy_safe.value === 'true',
+        notes_top: f.notes_top.value.split(',').map((x) => x.trim()).filter(Boolean),
+        notes_heart: f.notes_heart.value.split(',').map((x) => x.trim()).filter(Boolean),
+        notes_base: f.notes_base.value.split(',').map((x) => x.trim()).filter(Boolean),
+        fragrance_family: f.fragrance_family.value || null,
       };
       let pid = id;
       if (id) await q(sb.from('products').update(row).eq('id', id));

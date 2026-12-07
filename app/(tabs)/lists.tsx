@@ -21,6 +21,7 @@ import {
   type UserList,
 } from '@/lib/api';
 import { expiryInfo, expiryLabel } from '@/lib/bag';
+import { syncBagReminders } from '@/lib/reminders';
 import { formatPrice } from '@/lib/format';
 import { useTheme } from '@/lib/theme';
 import type { ProductSummary } from '@/lib/types';
@@ -82,6 +83,7 @@ export default function ListsScreen() {
     setError(null);
     try {
       setLists(await fetchMyLists(userId));
+      syncBagReminders(userId).catch(() => undefined);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -122,6 +124,7 @@ export default function ListsScreen() {
   const patchItem = async (productId: string, patch: Partial<ListItemRow>) => {
     if (!list) return;
     await updateListItem(list.id, productId, patch);
+    if (list.kind === 'bag' && userId) syncBagReminders(userId).catch(() => undefined);
     setLists((prev) =>
       prev.map((l) =>
         l.id !== list.id ? l : { ...l, list_items: l.list_items.map((i) => (i.product_id === productId ? { ...i, ...patch } : i)) },
