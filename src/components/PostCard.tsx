@@ -128,6 +128,15 @@ export function PostCard({
         </Pressable>
       </View>
 
+      {post.is_mine && post.status === 'hidden' && (
+        <View style={{ flexDirection: 'row', gap: 8, backgroundColor: colors.warningBg, paddingHorizontal: 12, paddingVertical: 8 }}>
+          <Ionicons name="eye-off-outline" size={16} color={colors.warning} />
+          <Text variant="caption" color={colors.warning} style={{ flex: 1 }}>
+            Bu paylaşım şikâyetler nedeniyle gizlendi ve yalnızca sana görünüyor. Ekibimiz inceledikten sonra yeniden yayınlanabilir.
+          </Text>
+        </View>
+      )}
+
       {post.photo_urls.length > 0 && (
         <View>
           <ScrollView

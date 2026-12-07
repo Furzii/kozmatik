@@ -150,6 +150,7 @@ export default function ProfileScreen() {
       </Card>
 
       <Card style={{ paddingVertical: 4 }}>
+        <Row icon="sparkles-outline" label="Bakım rutinim" onPress={() => router.push('/routine')} />
         <Row icon="images-outline" label="Paylaşımlarım ve takipçilerim" onPress={() => router.push(`/user/${profile.id}`)} />
         <Row icon="shield-checkmark-outline" label="İzinlerim ve KVKK" onPress={() => router.push('/profile-edit')} />
         <Row icon="log-out-outline" label="Çıkış yap" onPress={signOut} />

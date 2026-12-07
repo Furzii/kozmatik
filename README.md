@@ -90,6 +90,8 @@ supabase/
 | `barcode_requests` | Okutulup katalogda bulunamayan barkodlar |
 | `posts`, `post_products`, `post_likes`, `post_comments` | Sosyal akış: fotoğraflı paylaşımlar, ürün etiketleri, beğeni, yorum |
 | `follows`, `blocks`, `content_reports` | Takip, engelleme (iki yönlü gizler), paylaşım ve yorum şikâyetleri |
+| `moderation_terms` | Yasaklı kelimeler (panelden yönetilir); linkli içerik de engellenir, 3 farklı şikâyette içerik otomatik gizlenir |
+| `routine_steps`, `routine_checks` | Sabah/akşam bakım rutini adımları ve günlük işaretler |
 
 Web sayfaları (`web/`, Vercel): `/kur` test kurulumu, `/admin` yönetim paneli, `/liste#<anahtar>` paylaşılan hediye listesi.
 

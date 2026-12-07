@@ -387,6 +387,14 @@ async function viewPosts(view) {
       <td>${esc(p.body)}${photos(p.photo_urls)}</td><td>${p.like_count} / ${p.comment_count}</td><td>${st(p.status)}</td>
       <td><div style="display:grid;gap:6px">${p.status === 'published' ? `<button class="btn sec" data-hide="post:${p.id}">Gizle</button>` : `<button class="btn sec" data-show="${p.id}">Yayınla</button>`}
         <button class="btn warn" data-del="post:${p.id}">Sil</button></div></td></tr>`).join('')}</table>` : '<p class="mut">Henüz paylaşım yok.</p>'}`;
+  const terms = await q(sb.from('moderation_terms').select('term, is_prefix').order('term'));
+  view.insertAdjacentHTML('beforeend', `<h2 style="margin-top:32px">Yasaklı kelimeler (${terms.length})</h2>
+    <p class="mut small" style="margin-top:-8px">Bu kelimeleri içeren paylaşım, yorum ve ürün yorumu gönderilemez. "Çekimleri de" seçilirse kelimenin ekli halleri de yakalanır (ör. kahpe → kahpeler). Büyük/küçük harf, rakamla yazım (s1k) ve harf tekrarı (orrrospu) otomatik yakalanır. Linkli içerik de engellenir.</p>
+    <form class="card row" id="tf" style="margin-bottom:12px"><input name="t" placeholder="Yeni kelime" class="grow" style="width:auto" required minlength="2" maxlength="40">
+      <label class="chk"><input type="checkbox" name="p"> Çekimleri de</label><button class="btn">Ekle</button></form>
+    <div class="row">${terms.map((t) => `<span class="pill" style="font-size:14px;padding:6px 12px">${esc(t.term)}${t.is_prefix ? '…' : ''} <a href="#" data-term="${esc(t.term)}" style="color:var(--warn);text-decoration:none;margin-left:4px">✕</a></span>`).join('')}</div>`);
+  $('#tf').onsubmit = guard(async (ev) => { ev.preventDefault(); await q(sb.from('moderation_terms').insert({ term: ev.target.t.value.trim(), is_prefix: ev.target.p.checked })); toast('Eklendi'); go('posts'); });
+  $$('[data-term]').forEach((a) => (a.onclick = guard(async (ev) => { ev.preventDefault(); await q(sb.from('moderation_terms').delete().eq('term', a.dataset.term)); go('posts'); })));
   const table = (k) => (k === 'post' ? 'posts' : 'post_comments');
   $$('[data-hide]').forEach((b) => (b.onclick = guard(async () => {
     const [k, id] = b.dataset.hide.split(':');

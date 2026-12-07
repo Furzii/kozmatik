@@ -28,6 +28,7 @@ export interface Post {
   created_at: string;
   like_count: number;
   comment_count: number;
+  status: 'published' | 'hidden' | 'pending';
   is_mine: boolean;
   liked: boolean;
   author: Author;

@@ -61,6 +61,7 @@ function AuthGate() {
         <Stack.Screen name="post/[id]" options={{ title: 'Paylaşım' }} />
         <Stack.Screen name="user/[id]" options={{ title: '' }} />
         <Stack.Screen name="posts" options={{ title: 'Paylaşımlar' }} />
+        <Stack.Screen name="routine" options={{ title: 'Bakım rutinim' }} />
         <Stack.Screen name="compare" options={{ title: 'Karşılaştır' }} />
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         <Stack.Screen name="profile-edit" options={{ title: 'Cilt profilim', presentation: 'modal' }} />

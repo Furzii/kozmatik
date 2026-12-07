@@ -111,6 +111,20 @@ export default function HomeScreen() {
 
         {error && <ErrorBox message={error} onRetry={load} />}
 
+        <Pressable
+          onPress={() => router.push('/routine')}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.primarySoft, borderRadius: radius.lg, padding: 16 }}
+        >
+          <Ionicons name={new Date().getHours() < 15 ? 'sunny' : 'moon'} size={26} color={colors.accent} />
+          <View style={{ flex: 1 }}>
+            <Text variant="subtitle">{new Date().getHours() < 15 ? 'Sabah' : 'Akşam'} rutinin</Text>
+            <Text variant="caption" muted>
+              Adımlarını işaretle, serini koru
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.accent} />
+        </Pressable>
+
         <View>
           <SectionHeader title="Kategoriler" />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
