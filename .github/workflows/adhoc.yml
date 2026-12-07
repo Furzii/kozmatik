@@ -2,6 +2,7 @@
 # Her uygulama değişikliğinde iOS uygulamasını derler, Apple hesabındaki kayıtlı iPhone'lar için imzalar,
 # IPA + manifest'i Supabase Storage'a yükler ve sonucu Kozmatik derleme kayıtlarına yazar.
 # Gerekli GitHub secret'ları: ASC_KEY_P8 (App Store Connect API anahtarı), KOZMATIK_UPLOAD_TOKEN.
+# Elle başlatmak için: Actions sekmesi → Ad-hoc kurulum → Run workflow.
 name: Ad-hoc kurulum
 
 on:
