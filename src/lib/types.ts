@@ -71,6 +71,8 @@ export interface ProductPrice {
   id: number;
   price: number;
   old_price: number | null;
+  regular_price: number | null;
+  price_note: string | null;
   shipping_fee: number;
   url: string;
   in_stock: boolean;

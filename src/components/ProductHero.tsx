@@ -78,7 +78,7 @@ function BestPrice({ product }: { product: ProductDetail }) {
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="caption" muted>
-            En ucuz · {best.store.name}
+            {best.price_note ? `${best.store.name} · ${best.price_note}` : `En ucuz · ${best.store.name}`}
             {Number(best.shipping_fee) > 0 ? ` · +${formatPrice(Number(best.shipping_fee))} kargo` : ''}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
@@ -88,6 +88,11 @@ function BestPrice({ product }: { product: ProductDetail }) {
                 {formatPrice(Number(best.old_price))}
               </Text>
             )}
+            {best.regular_price && Number(best.regular_price) > Number(best.price) ? (
+              <Text variant="caption" muted>
+                normal fiyat {formatPrice(Number(best.regular_price))}
+              </Text>
+            ) : null}
           </View>
         </View>
         {discount > 0 && (

@@ -161,7 +161,9 @@ const slugify = (s: string) =>
 interface Parsed {
   name: string;
   brand: string;
-  price: number;
+  price: number; // gösterilecek fiyat (üye fiyatı varsa o)
+  regularPrice: number | null; // üye fiyatı varsa normal fiyat
+  priceNote: string | null;
   inStock: boolean;
   barcode: string | null;
   image: string | null;
@@ -182,12 +184,18 @@ function parsePage(html: string, url: string): Parsed | string {
     : [];
   const segment = new URL(url).pathname.split('/')[1]?.replace(/-/g, ' ') ?? '';
   const barcode = text.match(/Ürün Barkodu<\/td><td[^>]*>\s*(\d{8,14})\s*</)?.[1] ?? (typeof p.gtin13 === 'string' ? p.gtin13 : null);
+  // Gratis Gold&Platinum üye fiyatı: "Gold&amp;Platinum Özel Fiyat</p><h2 ...>105,00 TL</h2>"
+  const memberRaw = text.match(/Gold&(?:amp;)?Platinum Özel Fiyat<\/p>\s*<h2[^>]*>\s*([\d.]+,\d{2})\s*TL/)?.[1];
+  const member = memberRaw ? Number(memberRaw.replace(/\./g, '').replace(',', '.')) : NaN;
+  const hasMember = Number.isFinite(member) && member > 0 && member < price;
   const ogImage = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/)?.[1] ?? null;
   const image = (Array.isArray(p.image) ? p.image[0] : p.image) || ogImage;
   return {
     name: String(p.name).trim(),
     brand: String(p.brand?.name ?? p.brand ?? '').trim(),
-    price,
+    price: hasMember ? member : price,
+    regularPrice: hasMember ? price : null,
+    priceNote: hasMember ? 'Gold&Platinum üye fiyatı' : null,
     inStock: !offer?.availability || /InStock|LimitedAvailability/.test(offer.availability),
     barcode,
     image: typeof image === 'string' ? image : null,
@@ -276,7 +284,7 @@ async function upsertProduct(storeId: number, listing: { id: number; url: string
   const { error: pe } = await db
     .from('product_prices')
     .upsert(
-      { product_id: productId, store_id: storeId, price: d.price, shipping_fee: 0, url: listing.url, in_stock: d.inStock, updated_at: new Date().toISOString() },
+      { product_id: productId, store_id: storeId, price: d.price, regular_price: d.regularPrice, price_note: d.priceNote, shipping_fee: 0, url: listing.url, in_stock: d.inStock, updated_at: new Date().toISOString() },
       { onConflict: 'product_id,store_id' },
     );
   if (pe) return `error:fiyat(${pe.message.slice(0, 80)})`;

@@ -122,7 +122,7 @@ export async function fetchProduct(id: string): Promise<ProductDetail> {
          category:categories(id, name),
          shades:product_shades(id, name, hex, sort_order),
          ingredients:product_ingredients(position, ingredient:ingredients(id, inci_name, common_name, description, comedogenic_rating)),
-         prices:product_prices(id, price, old_price, shipping_fee, url, in_stock, updated_at, store:stores(id, name, slug, brand_color))`,
+         prices:product_prices(id, price, old_price, regular_price, price_note, shipping_fee, url, in_stock, updated_at, store:stores(id, name, slug, brand_color))`,
       )
       .eq('id', id)
       .single(),

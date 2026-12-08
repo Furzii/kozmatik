@@ -117,6 +117,12 @@ export function PriceTable({
               <Text variant="subtitle" color={isBest ? colors.accent : colors.text}>
                 {formatPrice(p.price)}
               </Text>
+              {p.price_note && p.regular_price ? (
+                <Text variant="caption" muted style={{ fontSize: 11, textAlign: 'right' }}>
+                  {p.price_note}
+                  {'\n'}normal {formatPrice(p.regular_price)}
+                </Text>
+              ) : null}
             </View>
             <Ionicons name="open-outline" size={16} color={colors.textMuted} />
           </Pressable>
