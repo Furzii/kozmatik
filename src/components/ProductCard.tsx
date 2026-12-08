@@ -67,7 +67,7 @@ export function SuitabilityPill({ product, hasAllergens }: { product: ProductSum
 
 /** Liste görünümünde kullanılan yatay ürün kartı */
 export function ProductRow({ product }: { product: ProductSummary }) {
-  const { colors, radius } = useTheme();
+  const { colors, radius, fonts } = useTheme();
   const { wishlistIds, toggleList, allergenIds } = useAuth();
   const inWishlist = wishlistIds.has(product.id);
 
@@ -82,7 +82,8 @@ export function ProductRow({ product }: { product: ProductSummary }) {
         padding: 12,
         borderWidth: 1,
         borderColor: colors.border,
-        opacity: pressed ? 0.9 : 1,
+        transform: [{ scale: pressed ? 0.99 : 1 }],
+        ...softShadow,
       })}
     >
       <ProductImage uri={product.image_url} name={product.name} size={92} />
@@ -93,12 +94,21 @@ export function ProductRow({ product }: { product: ProductSummary }) {
         <Text variant="label" numberOfLines={2}>
           {product.name}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Stars value={Number(product.avg_rating)} size={12} />
+        {product.review_count > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Stars value={Number(product.avg_rating)} size={12} />
+            <Text variant="caption" style={{ fontFamily: fonts.semibold }}>
+              {Number(product.avg_rating).toFixed(1).replace('.', ',')}
+            </Text>
+            <Text variant="caption" muted>
+              ({product.review_count})
+            </Text>
+          </View>
+        ) : (
           <Text variant="caption" muted>
-            ({product.review_count})
+            Henüz yorum yok
           </Text>
-        </View>
+        )}
         <SuitabilityPill product={product} hasAllergens={allergenIds.length > 0} />
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 2 }}>
           <Text variant="subtitle" color={colors.accent}>
