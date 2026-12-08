@@ -1,4 +1,4 @@
-// Mağaza sitelerinden ürün ve fiyat çekme. Zamanlayıcı (pg_cron) her 3 dakikada bir çağırır.
+// Mağaza sitelerinden ürün ve fiyat çekme. Zamanlayıcı (pg_cron) her 2 dakikada bir çağırır.
 // Her çalışmada: gerekirse ürün haritasını (sitemap) yeniler, sonra sırası gelen birkaç ürün sayfasını
 // yavaşça okur; ürünü barkodla eşleştirir ya da oluşturur, fiyatı günceller.
 // Fiyat değişimi, fiyat geçmişi ve indirim bildirimleri veritabanı tetikleyicileriyle kendiliğinden işler.
@@ -26,8 +26,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // ---------------------------------------------------------------- kategori eşleme
 // Mağazanın kategori yolu ("makyaj > dudak makyajı > kalem ruj") bizim kategori koduna çevrilir.
 // Kadın kozmetiği dışındaki bölümler (erkek, bebek, ev, gıda...) atlanır.
-const SKIP = /erkek|bebek|çocuk|ev |ev&|ev yaşam|temizlik|deterjan|gıda|atıştırmalık|içecek|evcil|kedi|köpek|oyuncak|kırtasiye|elektronik|tıraş|sakal/;
+const SKIP = /erkek|bebek|çocuk|ev yaşam|ev & yaşam|temizlik|deterjan|süpermarket|atıştırmalık|içecek|evcil|kedi|köpek|oyuncak|kırtasiye|elektronik|tıraş|sakal|moda & aksesuar|çorap|kağıt|toka|bijuteri|çanta/;
 const RULES: [RegExp, string][] = [
+  [/fırça|sünger|aplikatör|puf/, 'firca-sunger'],
   [/kalıcı oje|jel oje/, 'kalici-oje'],
   [/oje/, 'oje'],
   [/tırnak/, 'tirnak-bakimi'],
@@ -39,7 +40,6 @@ const RULES: [RegExp, string][] = [
   [/göz farı|far paleti|\bfar\b/, 'far'],
   [/allık|bronzer|aydınlatıcı|kontür|highlighter/, 'allik'],
   [/kaş/, 'kas'],
-  [/fırça|sünger/, 'firca-sunger'],
   [/güneş.*vücut|vücut.*güneş/, 'vucut-gunes'],
   [/güneş/, 'yuz-gunes'],
   [/vücut spreyi|body mist/, 'body-mist'],
@@ -227,7 +227,11 @@ async function categoryId(slug: string): Promise<number | null> {
 
 async function upsertProduct(storeId: number, listing: { id: number; url: string; product_id: string | null }, d: Parsed): Promise<string> {
   const catSlug = mapCategory(d.path + ' > ' + d.name);
-  if (!catSlug) return `skip:kategori(${d.path.slice(0, 60)})`;
+  if (!catSlug) {
+    // Kurallar değiştiyse daha önce eklenmiş ama artık kapsam dışı olan ürünü gizle
+    if (listing.product_id) await db.from('products').update({ is_active: false }).eq('id', listing.product_id).eq('source', 'crawl');
+    return `skip:kategori(${d.path.slice(0, 60)})`;
+  }
   const cat = await categoryId(catSlug);
   if (!cat || !d.brand) return 'skip:marka-ya-da-kategori-yok';
 
@@ -259,8 +263,11 @@ async function upsertProduct(storeId: number, listing: { id: number; url: string
     productId = data.id;
   } else {
     // Mevcut üründe eksik görsel varsa tamamla
-    const { data: cur } = await db.from('products').select('image_urls, description').eq('id', productId).single();
+    const { data: cur } = await db.from('products').select('image_urls, description, source, category_id, is_active').eq('id', productId).single();
     const patch: Record<string, unknown> = {};
+    // Mağazadan gelen ürünlerde kategori ve görünürlük her okumada güncellenir
+    if (cur?.source === 'crawl' && cur.category_id !== cat) patch.category_id = cat;
+    if (cur?.source === 'crawl' && !cur.is_active) patch.is_active = true;
     if (cur && !cur.image_urls?.length && d.image) patch.image_urls = [d.image];
     if (cur && !cur.description && d.description) patch.description = d.description;
     if (Object.keys(patch).length) await db.from('products').update(patch).eq('id', productId);

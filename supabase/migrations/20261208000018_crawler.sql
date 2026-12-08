@@ -40,10 +40,10 @@ returns void language sql security definer set search_path = public as $$
 $$;
 revoke execute on function public.crawl_bump_fail(bigint) from public, anon, authenticated;
 
--- Her 3 dakikada bir Gratis'ten bir parti sayfa oku
+-- Her 2 dakikada bir Gratis'ten bir parti sayfa oku
 select cron.schedule(
   'crawl-gratis',
-  '*/3 * * * *',
+  '*/2 * * * *',
   $$ select net.http_post(
        url := 'https://eqlhulgaejapgikeeegr.supabase.co/functions/v1/crawl',
        body := '{"store":"gratis"}'::jsonb,
