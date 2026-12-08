@@ -8,9 +8,9 @@ import { ListPicker } from '@/components/ListPicker';
 import { PriceHistory } from '@/components/PriceHistory';
 import { QASection } from '@/components/QASection';
 import { PriceTable } from '@/components/PriceTable';
-import { ProductImage, ProductTile } from '@/components/ProductCard';
+import { ProductHero } from '@/components/ProductHero';
+import { ProductTile } from '@/components/ProductCard';
 import { ReviewCard } from '@/components/ReviewCard';
-import { Stars } from '@/components/Stars';
 import { Button, Card, Chip, ChipRow, EmptyState, ErrorBox, Loading, SectionHeader, Text } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -83,7 +83,7 @@ function SuitabilityBanner({ conflicts, hasAllergens }: { conflicts: Conflict[];
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { colors, spacing } = useTheme();
+  const { colors, spacing, isDark } = useTheme();
   const { session, profile, allergenIds, wishlistIds, favoriteIds, toggleList } = useAuth();
   const userId = session?.user.id;
 
@@ -190,6 +190,7 @@ export default function ProductScreen() {
     <>
       <Stack.Screen
         options={{
+          headerStyle: { backgroundColor: isDark ? colors.cardAlt : colors.primarySoft },
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 18 }}>
               <Pressable onPress={() => toggle('favorites')} hitSlop={8} accessibilityLabel="Favorilere ekle">
@@ -208,31 +209,7 @@ export default function ProductScreen() {
       >
         {/* Üst bilgi */}
         <View style={{ gap: spacing.md }}>
-          <View style={{ alignItems: 'center' }}>
-            <ProductImage uri={product.image_urls[0] ?? null} name={product.name} size={220} />
-          </View>
-          <View style={{ gap: 4 }}>
-            <Text variant="caption" muted style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
-              <Text variant="caption" color={colors.accent} onPress={() => router.push(`/brand/${product.brand.id}`)} style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
-                {product.brand.name} ›
-              </Text>
-              {' · '}
-              {product.category.name}
-            </Text>
-            <Text variant="title">{product.name}</Text>
-            {product.size_value && (
-              <Text variant="caption" muted>
-                {Number(product.size_value)} {product.size_unit}
-              </Text>
-            )}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
-              <Stars value={Number(product.avg_rating)} size={16} />
-              <Text variant="label">{Number(product.avg_rating).toFixed(1)}</Text>
-              <Text variant="caption" muted>
-                ({product.review_count} yorum)
-              </Text>
-            </View>
-          </View>
+          <ProductHero product={product} inset={spacing.lg} />
           {badges.length > 0 && (
             <ChipRow>
               {badges.map((b) => (

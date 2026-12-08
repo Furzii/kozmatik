@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { View } from 'react-native';
 import { useTheme } from '@/lib/theme';
 import type { IconName } from '@/components/ui';
 
@@ -12,15 +13,24 @@ const tabs: { name: string; title: string; icon: IconName; iconActive: IconName 
 ];
 
 export default function TabsLayout() {
-  const { colors, fonts } = useTheme();
+  const { colors, fonts, isDark } = useTheme();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11.5 },
+        tabBarStyle: {
+          backgroundColor: colors.card,
+          borderTopWidth: 0,
+          paddingTop: 6,
+          shadowColor: '#6B2D4A',
+          shadowOpacity: isDark ? 0 : 0.08,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: -4 },
+          elevation: 12,
+        },
+        tabBarLabelStyle: { fontFamily: fonts.semibold, fontSize: 11, marginTop: 2 },
       }}
     >
       {tabs.map((t) => (
@@ -29,8 +39,19 @@ export default function TabsLayout() {
           name={t.name}
           options={{
             title: t.title,
-            tabBarIcon: ({ color, focused, size }) => (
-              <Ionicons name={focused ? t.iconActive : t.icon} color={color} size={size} />
+            tabBarIcon: ({ color, focused }) => (
+              <View
+                style={{
+                  width: 54,
+                  height: 30,
+                  borderRadius: 15,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: focused ? colors.primarySoft : 'transparent',
+                }}
+              >
+                <Ionicons name={focused ? t.iconActive : t.icon} color={color} size={22} />
+              </View>
             ),
           }}
         />
