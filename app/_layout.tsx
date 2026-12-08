@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { registerPush } from '@/lib/push';
 import { setupNotificationHandling } from '@/lib/reminders';
 import { useTheme } from '@/lib/theme';
 
@@ -36,6 +37,12 @@ function AuthGate() {
     }
     if (inAuth) router.replace('/(tabs)');
   }, [session, profile, loading, segments]);
+
+  // Giriş yapmış ve kurulumu bitmiş kullanıcının telefonunu anlık bildirimlere kaydet
+  const ready = !!session && !!profile?.onboarding_completed;
+  useEffect(() => {
+    if (ready) registerPush().catch(() => undefined);
+  }, [ready, session?.user.id]);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync().catch(() => undefined);

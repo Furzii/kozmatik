@@ -39,7 +39,7 @@ export function setupNotificationHandling() {
       shouldShowBanner: true,
       shouldShowList: true,
       shouldPlaySound: true,
-      shouldSetBadge: false,
+      shouldSetBadge: true,
     }),
   });
   if (Platform.OS === 'android') {
@@ -49,7 +49,8 @@ export function setupNotificationHandling() {
     }).catch(() => undefined);
   }
   const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-    const url = r.notification.request.content.data?.url;
+    const trigger = r.notification.request.trigger as { payload?: { url?: unknown } } | null;
+    const url = r.notification.request.content.data?.url ?? trigger?.payload?.url;
     if (typeof url === 'string') router.push(url as never);
   });
   return () => sub.remove();

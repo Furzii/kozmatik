@@ -13,6 +13,7 @@ import {
   syncBagReminders,
   type ReminderPrefs,
 } from '@/lib/reminders';
+import { pushEnabled, setPushEnabled } from '@/lib/push';
 import { useTheme } from '@/lib/theme';
 
 function Switch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
@@ -33,10 +34,25 @@ export default function RemindersScreen() {
   const { colors, spacing } = useTheme();
   const { session } = useAuth();
   const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
+  const [push, setPush] = useState(true);
 
   useEffect(() => {
     loadPrefs().then(setPrefs);
+    pushEnabled().then(setPush);
   }, []);
+
+  const togglePush = async (on: boolean) => {
+    setPush(on);
+    const ok = await setPushEnabled(on);
+    if (on && !ok) {
+      setPush(false);
+      await setPushEnabled(false);
+      Alert.alert('Bildirim izni kapalı', 'Anlık bildirimler için Ayarlar\'dan Kozmatik bildirimlerine izin ver.', [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Ayarları aç', onPress: () => Linking.openSettings() },
+      ]);
+    }
+  };
 
   const update = async (next: ReminderPrefs) => {
     const turningOn = (next.morning && !prefs?.morning) || (next.evening && !prefs?.evening) || (next.bagExpiry && !prefs?.bagExpiry);
@@ -97,9 +113,15 @@ export default function RemindersScreen() {
         </View>
         <Switch value={prefs.bagExpiry} onChange={(v) => update({ ...prefs, bagExpiry: v })} />
       </Card>
-      <Text variant="caption" muted>
-        Beğeni, yorum, yeni takipçi ve fiyat düşüşleri şimdilik ana sayfadaki zil simgesinde görünüyor. Telefona anlık bildirim olarak gelmesi yakında eklenecek.
-      </Text>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text variant="subtitle">Anlık bildirimler</Text>
+          <Text variant="caption" muted>
+            Beğeni, yorum, yeni takipçi, sorularına gelen cevaplar ve listendeki ürünlerin fiyat düşüşleri telefonuna bildirim olarak gelir.
+          </Text>
+        </View>
+        <Switch value={push} onChange={togglePush} />
+      </Card>
     </ScrollView>
   );
 }

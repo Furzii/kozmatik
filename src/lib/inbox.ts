@@ -1,3 +1,4 @@
+import * as Notifications from 'expo-notifications';
 import { supabase } from './supabase';
 
 export type InboxType = 'like' | 'comment' | 'follow' | 'price_target' | 'price_drop' | 'answer';
@@ -29,6 +30,7 @@ export async function unreadCount(): Promise<number> {
 
 export async function markAllRead() {
   await supabase.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null);
+  Notifications.setBadgeCountAsync(0).catch(() => undefined);
 }
 
 export function inboxText(n: InboxItem): string {

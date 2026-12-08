@@ -54,7 +54,12 @@
           "locationWhenInUsePermission": "Bulunduğun yerin UV indeksi ve nem oranına göre bakım önerisi verebilmemiz için konumuna erişmemiz gerekiyor."
         }
       ],
-      "./plugins/withoutPushEntitlement"
+      [
+        "expo-notifications",
+        {
+          "mode": "production"
+        }
+      ]
     ],
     "icon": "./assets/icon.png"
   }

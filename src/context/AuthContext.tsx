@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fetchDefaultListProductIds, fetchMyAllergenIds, fetchMyProfile, toggleDefaultList, type DefaultListKind } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import { unregisterPush } from '@/lib/push';
 import type { Profile } from '@/lib/types';
 
 interface AuthState {
@@ -107,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await unregisterPush().catch(() => undefined);
     await supabase.auth.signOut();
   }, []);
 
