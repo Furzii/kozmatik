@@ -148,6 +148,27 @@ export async function fetchProductsWithNote(note: string): Promise<ProductSummar
   return ids.length ? searchProducts({ ids, limit: 50, sort: 'rating' }) : [];
 }
 
+export interface QuickMatches {
+  brands: { id: number; name: string }[];
+  ingredients: { id: number; inci_name: string; common_name: string | null }[];
+}
+
+/** Arama kutusuna yazılanla eşleşen markalar ve içerikler (ürün sonuçlarının üstünde gösterilir) */
+export async function searchBrandsAndIngredients(q: string): Promise<QuickMatches> {
+  const term = q.trim().replace(/[%_,()\\]/g, ' ').trim();
+  if (term.length < 2) return { brands: [], ingredients: [] };
+  const [b, i] = await Promise.all([
+    supabase.from('brands').select('id, name').ilike('name', `%${term}%`).order('name').limit(6),
+    supabase
+      .from('ingredients')
+      .select('id, inci_name, common_name')
+      .or(`inci_name.ilike.%${term}%,common_name.ilike.%${term}%`)
+      .order('inci_name')
+      .limit(8),
+  ]);
+  return { brands: b.data ?? [], ingredients: i.data ?? [] };
+}
+
 export interface BrandInfo {
   id: number;
   name: string;

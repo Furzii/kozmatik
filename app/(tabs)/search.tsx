@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProductRow } from '@/components/ProductCard';
 import { Chip, EmptyState, ErrorBox, Input, Text } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { fetchSubCategories, searchProducts } from '@/lib/api';
+import { fetchSubCategories, searchBrandsAndIngredients, searchProducts, type QuickMatches } from '@/lib/api';
 import { SORT_OPTIONS } from '@/lib/options';
 import { useTheme } from '@/lib/theme';
 import type { Category, ProductSummary, SortOption } from '@/lib/types';
@@ -28,6 +28,7 @@ export default function SearchScreen() {
   const [vegan, setVegan] = useState(false);
   const [crueltyFree, setCrueltyFree] = useState(false);
   const [halal, setHalal] = useState(false);
+  const [matches, setMatches] = useState<QuickMatches>({ brands: [], ingredients: [] });
 
   const [items, setItems] = useState<ProductSummary[]>([]);
   const [loading, setLoading] = useState(false);
@@ -95,6 +96,16 @@ export default function SearchScreen() {
     load(0);
   }, [load]);
 
+  useEffect(() => {
+    let alive = true;
+    searchBrandsAndIngredients(debounced)
+      .then((m) => alive && setMatches(m))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [debounced]);
+
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
@@ -103,7 +114,7 @@ export default function SearchScreen() {
             icon="search"
             value={query}
             onChangeText={setQuery}
-            placeholder="Ürün veya marka ara"
+            placeholder="Ürün, marka veya içerik ara"
             returnKeyType="search"
             autoCorrect={false}
             clearButtonMode="while-editing"
@@ -117,6 +128,17 @@ export default function SearchScreen() {
           <Ionicons name="barcode-outline" size={22} color={colors.onAccent} />
         </Pressable>
       </View>
+
+      {(matches.brands.length > 0 || matches.ingredients.length > 0) && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
+          {matches.brands.map((b) => (
+            <Chip key={`b${b.id}`} label={`${b.name} markası`} icon="pricetag-outline" onPress={() => router.push(`/brand/${b.id}`)} />
+          ))}
+          {matches.ingredients.map((i) => (
+            <Chip key={`i${i.id}`} label={i.common_name ?? i.inci_name} icon="flask-outline" onPress={() => router.push(`/ingredient/${i.id}`)} />
+          ))}
+        </ScrollView>
+      )}
 
       {category && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
