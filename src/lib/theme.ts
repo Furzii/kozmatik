@@ -40,6 +40,33 @@ const dark: typeof light = {
 
 export type Colors = typeof light;
 
+/** Kategori ve kısayol kutuları için pastel renk çiftleri: [açık zemin, koyu ikon] */
+export const PASTELS: [string, string][] = [
+  ['#F7E3E4', '#B04A68'],
+  ['#FDEBD8', '#B8692E'],
+  ['#E6F0E4', '#4F7D4C'],
+  ['#E5ECF6', '#4B6A9A'],
+  ['#EFE5F5', '#7D4C9A'],
+  ['#FBF0D5', '#9A7A1E'],
+  ['#E2F1F0', '#2F7D78'],
+  ['#F6E1EC', '#A0466F'],
+];
+
+/** Koyu temada ikon rengi açık, zemin yarı saydam koyu olur */
+export function pastel(i: number, isDark: boolean) {
+  const [soft, strong] = PASTELS[i % PASTELS.length];
+  return isDark ? { bg: `${strong}33`, fg: soft } : { bg: soft, fg: strong };
+}
+
+/** Kartlar için yumuşak gölge */
+export const softShadow = {
+  shadowColor: '#6B2D4A',
+  shadowOpacity: 0.08,
+  shadowRadius: 12,
+  shadowOffset: { width: 0, height: 4 },
+  elevation: 2,
+} as const;
+
 export const fonts = {
   title: 'PlayfairDisplay_700Bold',
   titleSemi: 'PlayfairDisplay_600SemiBold',

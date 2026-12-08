@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { fetchCampaigns, fetchLocalBrandProducts, fetchTopCategories, searchProducts, type Campaign } from '@/lib/api';
 import { unreadCount } from '@/lib/inbox';
 import { SKIN_TYPES, labelsOf } from '@/lib/options';
-import { useTheme } from '@/lib/theme';
+import { pastel, softShadow, useTheme } from '@/lib/theme';
 import type { Category, ProductSummary } from '@/lib/types';
 
 function greeting() {
@@ -24,7 +24,12 @@ function greeting() {
 
 function HorizontalProducts({ items }: { items: ProductSummary[] }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingRight: 16 }}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: -16, marginVertical: -6 }}
+      contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingVertical: 6 }}
+    >
       {items.map((p) => (
         <ProductTile key={p.id} product={p} />
       ))}
@@ -33,8 +38,9 @@ function HorizontalProducts({ items }: { items: ProductSummary[] }) {
 }
 
 export default function HomeScreen() {
-  const { colors, spacing, radius } = useTheme();
+  const { colors, spacing, radius, fonts, isDark } = useTheme();
   const { profile, allergenIds } = useAuth();
+  const [allCats, setAllCats] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [forYou, setForYou] = useState<ProductSummary[]>([]);
   const [topRated, setTopRated] = useState<ProductSummary[]>([]);
@@ -127,6 +133,7 @@ export default function HomeScreen() {
             borderColor: colors.border,
             paddingHorizontal: 18,
             paddingVertical: 14,
+            ...softShadow,
           }}
         >
           <Ionicons name="search" size={18} color={colors.textMuted} />
@@ -144,61 +151,56 @@ export default function HomeScreen() {
 
         <WeatherCard />
 
-        <Pressable
-          onPress={() => router.push('/routine')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.primarySoft, borderRadius: radius.lg, padding: 16 }}
-        >
-          <Ionicons name={new Date().getHours() < 15 ? 'sunny' : 'moon'} size={26} color={colors.accent} />
-          <View style={{ flex: 1 }}>
-            <Text variant="subtitle">{new Date().getHours() < 15 ? 'Sabah' : 'Akşam'} rutinin</Text>
-            <Text variant="caption" muted>
-              Adımlarını işaretle, serini koru
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.accent} />
-        </Pressable>
-
-        <Pressable
-          onPress={() => router.push('/gift')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.border }}
-        >
-          <Ionicons name="gift-outline" size={26} color={colors.accent} />
-          <View style={{ flex: 1 }}>
-            <Text variant="subtitle">Hediye bulucu</Text>
-            <Text variant="caption" muted>
-              Kime, bütçe ve zevke göre hediye önerisi
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.accent} />
-        </Pressable>
-
-        <View>
-          <SectionHeader title="Kategoriler" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
-            {categories.map((c) => (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {[
+            { icon: new Date().getHours() < 15 ? 'sunny' : 'moon', label: new Date().getHours() < 15 ? 'Sabah rutini' : 'Akşam rutini', to: '/routine' },
+            { icon: 'gift', label: 'Hediye bulucu', to: '/gift' },
+            { icon: 'barcode', label: 'Barkod tara', to: '/scan' },
+            { icon: 'color-palette', label: 'Renk analizi', to: '/color' },
+          ].map((q, i) => {
+            const p = pastel(i, isDark);
+            return (
               <Pressable
-                key={c.id}
-                onPress={() => router.push({ pathname: '/(tabs)/search', params: { categoryId: c.id, categoryName: c.name } })}
-                style={{ alignItems: 'center', gap: 6, width: 76 }}
+                key={q.to}
+                onPress={() => router.push(q.to as never)}
+                style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: radius.lg, backgroundColor: p.bg, opacity: pressed ? 0.85 : 1 })}
               >
-                <View
-                  style={{
-                    width: 60,
-                    height: 60,
-                    borderRadius: 30,
-                    backgroundColor: colors.primarySoft,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Ionicons name={c.icon as IconName} size={24} color={colors.accent} />
+                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFFB3', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name={q.icon as IconName} size={21} color={p.fg} />
                 </View>
-                <Text variant="caption" numberOfLines={2} style={{ textAlign: 'center' }}>
-                  {c.name}
+                <Text variant="caption" numberOfLines={2} style={{ textAlign: 'center', fontFamily: fonts.semibold, color: p.fg, fontSize: 11.5, lineHeight: 14 }}>
+                  {q.label}
                 </Text>
               </Pressable>
-            ))}
-          </ScrollView>
+            );
+          })}
+        </View>
+
+        <View>
+          <SectionHeader
+            title="Kategoriler"
+            action={categories.length > 8 ? (allCats ? 'Daha az' : 'Tümü') : undefined}
+            onAction={() => setAllCats(!allCats)}
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }}>
+            {(allCats ? categories : categories.slice(0, 8)).map((c, i) => {
+              const p = pastel(i, isDark);
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => router.push({ pathname: '/(tabs)/search', params: { categoryId: c.id, categoryName: c.name } })}
+                  style={({ pressed }) => ({ width: '25%', alignItems: 'center', gap: 6, opacity: pressed ? 0.75 : 1 })}
+                >
+                  <View style={{ width: 62, height: 62, borderRadius: 20, backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name={c.icon as IconName} size={26} color={p.fg} />
+                  </View>
+                  <Text variant="caption" numberOfLines={2} style={{ textAlign: 'center', paddingHorizontal: 2, lineHeight: 15 }}>
+                    {c.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         {forYou.length > 0 && (
