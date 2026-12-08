@@ -15,7 +15,8 @@
         "NSCameraUsageDescription": "Ürün barkodunu okutabilmen ve yorumlarına fotoğraf ekleyebilmen için kameraya erişmemiz gerekiyor.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Bulunduğun yerin UV indeksi ve nem oranına göre bakım önerisi verebilmemiz için konumuna erişmemiz gerekiyor."
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.furzii.kozmatik",
@@ -59,7 +60,8 @@
         {
           "mode": "production"
         }
-      ]
+      ],
+      "expo-apple-authentication"
     ],
     "icon": "./assets/icon.png"
   }

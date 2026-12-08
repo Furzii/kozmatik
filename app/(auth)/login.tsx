@@ -1,6 +1,7 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, View } from 'react-native';
+import { AppleSignIn } from '@/components/AppleSignIn';
 import { Button, Input, Screen, Text } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { translateAuthError } from '@/lib/authErrors';
@@ -58,6 +59,7 @@ export default function LoginScreen() {
             </Text>
           </Link>
           <Button title="Giriş yap" onPress={login} loading={busy} />
+          <AppleSignIn />
         </View>
 
         <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>

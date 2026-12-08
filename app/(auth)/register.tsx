@@ -1,6 +1,7 @@
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, View } from 'react-native';
+import { AppleSignIn } from '@/components/AppleSignIn';
 import { Button, Input, Screen, Text } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
@@ -61,6 +62,7 @@ export default function RegisterScreen() {
             placeholder="En az 8 karakter"
           />
           <Button title="Kayıt ol" onPress={register} loading={busy} />
+          <AppleSignIn />
         </View>
 
         <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
