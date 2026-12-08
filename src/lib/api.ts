@@ -41,7 +41,13 @@ export interface Campaign {
   starts_on: string;
   ends_on: string;
   url: string | null;
-  store: { name: string } | null;
+  badge: string | null;
+  color: string | null;
+  image_url: string | null;
+  cta: string | null;
+  is_featured: boolean;
+  sort_order: number;
+  store: { name: string; brand_color: string | null } | null;
 }
 
 /** Şu an süren ve 45 gün içinde başlayacak kampanyalar */
@@ -51,9 +57,10 @@ export async function fetchCampaigns(): Promise<Campaign[]> {
   return check(
     await supabase
       .from('campaigns')
-      .select('id, title, description, starts_on, ends_on, url, store:stores(name)')
+      .select('id, title, description, starts_on, ends_on, url, badge, color, image_url, cta, is_featured, sort_order, store:stores(name, brand_color)')
       .gte('ends_on', today)
       .lte('starts_on', soon)
+      .order('sort_order')
       .order('starts_on'),
   ) as unknown as Campaign[];
 }

@@ -5,6 +5,7 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProductTile } from '@/components/ProductCard';
 import { ErrorBox, SectionHeader, Text, type IconName } from '@/components/ui';
+import { HeroSlider } from '@/components/HeroSlider';
 import { WeatherCard } from '@/components/WeatherCard';
 import { useAuth } from '@/context/AuthContext';
 import { fetchCampaigns, fetchLocalBrandProducts, fetchTopCategories, searchProducts, type Campaign } from '@/lib/api';
@@ -88,6 +89,10 @@ export default function HomeScreen() {
   };
 
   const skin = labelsOf(SKIN_TYPES, profile?.skin_types);
+  // Slider: öne çıkarılan ve 14 gün içinde başlayacak kampanyalar; geri kalanı takvimde
+  const soon = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  const featured = campaigns.filter((c) => c.is_featured && c.starts_on <= soon);
+  const calendar = campaigns.filter((c) => !featured.includes(c));
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
@@ -132,6 +137,8 @@ export default function HomeScreen() {
             <Ionicons name="barcode-outline" size={22} color={colors.accent} />
           </Pressable>
         </Pressable>
+
+        <HeroSlider items={featured} inset={spacing.lg} />
 
         {error && <ErrorBox message={error} onRetry={load} />}
 
@@ -205,11 +212,11 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {campaigns.length > 0 && (
+        {calendar.length > 0 && (
           <View>
             <SectionHeader title="Kampanya takvimi" />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
-              {campaigns.map((c) => {
+              {calendar.map((c) => {
                 const today = new Date().toISOString().slice(0, 10);
                 const active = c.starts_on <= today;
                 const days = Math.ceil((new Date(c.starts_on).getTime() - Date.now()) / 864e5);

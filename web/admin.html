@@ -30,6 +30,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 @media (prefers-color-scheme:dark){.btn{color:#2B1E24}}
 .btn.sec{background:var(--soft);color:var(--acc)}
 .btn.warn{background:var(--warnbg);color:var(--warn)}
+.btn.ghost{background:transparent;color:var(--mut, #888);border:1px dashed currentColor}
 .btn:disabled{opacity:.5}
 table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--line)}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -429,21 +430,36 @@ async function viewPosts(view) {
 
 // ---------- kampanya takvimi ----------
 async function viewCampaigns(view) {
-  const rows = await q(sb.from('campaigns').select('*, store:stores(name)').order('starts_on', { ascending: false }));
-  view.innerHTML = `<h2>Kampanya takvimi</h2><p class="mut small" style="margin-top:-8px">Süren ve 45 gün içinde başlayacak kampanyalar uygulamanın ana sayfasında görünür.</p>
+  const rows = await q(sb.from('campaigns').select('*, store:stores(name, brand_color)').order('starts_on', { ascending: false }));
+  view.innerHTML = `<h2>Kampanyalar</h2><p class="mut small" style="margin-top:-8px">"Ana sayfa slider'ında göster" işaretli olanlar, başlamasına 14 gün kalmışsa ana sayfanın en üstünde kayan kartta görünür. Diğerleri "Kampanya takvimi" bölümünde çıkar. Bitenler kendiliğinden kalkar.</p>
     <form class="card" id="cf" style="display:grid;gap:12px;margin-bottom:16px"><div class="grid">
-      <div><label>Başlık *</label><input name="title" required maxlength="80" placeholder="Efsane Cuma"></div>
+      <div><label>Başlık *</label><input name="title" required maxlength="80" placeholder="Cuma makyaj günü"></div>
       <div><label>Mağaza</label><select name="store"><option value="">Tüm mağazalar</option>${S.stores.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
-      <div><label>Başlangıç *</label><input type="date" name="starts" required></div><div><label>Bitiş *</label><input type="date" name="ends" required></div></div>
-      <div><label>Açıklama</label><input name="desc" maxlength="200"></div><div><label>Link</label><input name="url" placeholder="https://"></div>
+      <div><label>Başlangıç *</label><input type="date" name="starts" required></div><div><label>Bitiş *</label><input type="date" name="ends" required></div>
+      <div><label>Rozet (en çok 12 harf)</label><input name="badge" maxlength="12" placeholder="%50"></div>
+      <div><label>Kart rengi (boşsa mağaza rengi)</label><input type="color" name="color" value="#B0476A"><label class="small"><input type="checkbox" name="nocolor" checked> Mağaza rengini kullan</label></div>
+      <div><label>Düğme yazısı</label><input name="cta" maxlength="24" placeholder="Ürünlere bak"></div>
+      <div><label>Sıra (küçük olan önce)</label><input type="number" name="sort" value="0"></div></div>
+      <div><label>Açıklama</label><input name="desc" maxlength="200" placeholder="Seçili makyaj ürünlerinde yarı fiyat"></div>
+      <div><label>Link</label><input name="url" placeholder="https://… ya da uygulama içi: /brand/3, /product/…, /(tabs)/search"></div>
+      <div><label>Görsel adresi (isteğe bağlı)</label><input name="image" placeholder="https://…jpg"></div>
+      <label><input type="checkbox" name="featured" checked> Ana sayfa slider'ında göster</label>
       <button class="btn" style="justify-self:start">Ekle</button></form>
-    <table><tr><th>Kampanya</th><th>Tarih</th><th>Mağaza</th><th></th></tr>${rows.map((c) => `<tr><td><b>${esc(c.title)}</b><div class="small mut">${esc(c.description)}</div></td>
-      <td>${esc(c.starts_on)} → ${esc(c.ends_on)}</td><td>${esc(c.store?.name || 'Tümü')}</td><td><button class="btn warn" data-del="${c.id}">Sil</button></td></tr>`).join('')}</table>`;
+    <table><tr><th>Kampanya</th><th>Tarih</th><th>Mağaza</th><th>Slider</th><th></th></tr>${rows.map((c) => `<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;background:${esc(c.color || c.store?.brand_color || '#B0476A')}"></span> <b>${esc(c.title)}</b>${c.badge ? ` <span class="pill">${esc(c.badge)}</span>` : ''}<div class="small mut">${esc(c.description)}</div></td>
+      <td>${esc(c.starts_on)} → ${esc(c.ends_on)}</td><td>${esc(c.store?.name || 'Tümü')}</td>
+      <td><button class="btn ${c.is_featured ? '' : 'ghost'}" data-feat="${c.id}" data-on="${c.is_featured ? 1 : 0}">${c.is_featured ? 'Gösteriliyor' : 'Gösterilmiyor'}</button></td>
+      <td><button class="btn warn" data-del="${c.id}">Sil</button></td></tr>`).join('')}</table>`;
   $('#cf').onsubmit = guard(async (ev) => {
     ev.preventDefault(); const f = ev.target;
-    await q(sb.from('campaigns').insert({ title: f.title.value.trim(), description: f.desc.value.trim(), store_id: f.store.value ? Number(f.store.value) : null, starts_on: f.starts.value, ends_on: f.ends.value, url: f.url.value.trim() || null }));
+    await q(sb.from('campaigns').insert({
+      title: f.title.value.trim(), description: f.desc.value.trim(), store_id: f.store.value ? Number(f.store.value) : null,
+      starts_on: f.starts.value, ends_on: f.ends.value, url: f.url.value.trim() || null,
+      badge: f.badge.value.trim() || null, color: f.nocolor.checked ? null : f.color.value, cta: f.cta.value.trim() || null,
+      image_url: f.image.value.trim() || null, is_featured: f.featured.checked, sort_order: Number(f.sort.value) || 0,
+    }));
     toast('Kampanya eklendi'); go('campaigns');
   });
+  $$('[data-feat]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('campaigns').update({ is_featured: b.dataset.on !== '1' }).eq('id', b.dataset.feat)); go('campaigns'); })));
   $$('[data-del]').forEach((b) => (b.onclick = guard(async () => { await q(sb.from('campaigns').delete().eq('id', b.dataset.del)); go('campaigns'); })));
 }
 
