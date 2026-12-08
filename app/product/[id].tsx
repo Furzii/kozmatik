@@ -213,7 +213,11 @@ export default function ProductScreen() {
           </View>
           <View style={{ gap: 4 }}>
             <Text variant="caption" muted style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
-              {product.brand.name} · {product.category.name}
+              <Text variant="caption" color={colors.accent} onPress={() => router.push(`/brand/${product.brand.id}`)} style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
+                {product.brand.name} ›
+              </Text>
+              {' · '}
+              {product.category.name}
             </Text>
             <Text variant="title">{product.name}</Text>
             {product.size_value && (
@@ -354,7 +358,7 @@ export default function ProductScreen() {
               {ingredients.map(({ ingredient: ing }) => {
                 const bad = conflictIngredients.has(ing.inci_name);
                 return (
-                  <View key={ing.id} style={{ flexDirection: 'row', gap: 10 }}>
+                  <Pressable key={ing.id} onPress={() => router.push(`/ingredient/${ing.id}`)} style={{ flexDirection: 'row', gap: 10 }}>
                     <Ionicons
                       name={bad ? 'alert-circle' : 'ellipse'}
                       size={bad ? 16 : 7}
@@ -380,7 +384,8 @@ export default function ProductScreen() {
                         </Text>
                       ) : null}
                     </View>
-                  </View>
+                    <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ alignSelf: 'center' }} />
+                  </Pressable>
                 );
               })}
               {product.ingredients.length > 6 && (

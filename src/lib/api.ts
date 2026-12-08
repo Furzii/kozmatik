@@ -111,7 +111,7 @@ export async function fetchProduct(id: string): Promise<ProductDetail> {
       .select(
         `id, name, description, size_value, size_unit, image_urls, is_vegan, is_cruelty_free,
          is_halal, is_organic, is_pregnancy_safe, avg_rating, review_count, notes_top, notes_heart, notes_base, fragrance_family, recall_note,
-         brand:brands(name, is_local),
+         brand:brands(id, name, is_local),
          category:categories(id, name),
          shades:product_shades(id, name, hex, sort_order),
          ingredients:product_ingredients(position, ingredient:ingredients(id, inci_name, common_name, description, comedogenic_rating)),
@@ -146,6 +146,64 @@ export async function fetchSimilarFragrances(productId: string): Promise<(Produc
 export async function fetchProductsWithNote(note: string): Promise<ProductSummary[]> {
   const ids = check(await supabase.rpc('products_with_note', { p_note: note })) as string[];
   return ids.length ? searchProducts({ ids, limit: 50, sort: 'rating' }) : [];
+}
+
+export interface BrandInfo {
+  id: number;
+  name: string;
+  logo_url: string | null;
+  is_local: boolean;
+  productCount: number;
+  products: ProductSummary[];
+}
+
+/** Marka sayfası: markanın tüm ürünleri (puana göre) */
+export async function fetchBrand(id: number): Promise<BrandInfo> {
+  const brand = check(await supabase.from('brands').select('id, name, logo_url, is_local').eq('id', id).single()) as Omit<
+    BrandInfo,
+    'products' | 'productCount'
+  >;
+  const rows = check(
+    await supabase.from('products').select('id').eq('brand_id', id).eq('is_active', true).limit(200),
+  ) as { id: string }[];
+  const products = rows.length ? await searchProducts({ ids: rows.map((r) => r.id), sort: 'rating', limit: 100 }) : [];
+  return { ...brand, productCount: rows.length, products };
+}
+
+export interface IngredientInfo {
+  id: number;
+  inci_name: string;
+  common_name: string | null;
+  description: string;
+  comedogenic_rating: number | null;
+  allergens: { id: number; name: string }[];
+  productCount: number;
+  products: ProductSummary[];
+}
+
+/** İçerik sayfası: ne işe yarar, hangi alerjen grubunda, hangi ürünlerde var */
+export async function fetchIngredient(id: number): Promise<IngredientInfo> {
+  const ing = check(
+    await supabase
+      .from('ingredients')
+      .select('id, inci_name, common_name, description, comedogenic_rating, ingredient_allergens(allergen:allergens(id, name))')
+      .eq('id', id)
+      .single(),
+  ) as unknown as Omit<IngredientInfo, 'allergens' | 'products' | 'productCount'> & {
+    ingredient_allergens: { allergen: { id: number; name: string } | null }[];
+  };
+  const rows = check(
+    await supabase.from('product_ingredients').select('product_id').eq('ingredient_id', id).limit(300),
+  ) as { product_id: string }[];
+  const ids = [...new Set(rows.map((r) => r.product_id))];
+  const products = ids.length ? await searchProducts({ ids, sort: 'rating', limit: 60 }) : [];
+  const { ingredient_allergens, ...rest } = ing;
+  return {
+    ...rest,
+    allergens: ingredient_allergens.map((a) => a.allergen).filter((a): a is { id: number; name: string } => !!a),
+    productCount: ids.length,
+    products,
+  };
 }
 
 export async function fetchConflicts(productId: string): Promise<Conflict[]> {

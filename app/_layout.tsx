@@ -77,6 +77,8 @@ function AuthGate() {
         <Stack.Screen name="notifications" options={{ title: 'Bildirimler' }} />
         <Stack.Screen name="routine" options={{ title: 'Bakım rutinim' }} />
         <Stack.Screen name="compare" options={{ title: 'Karşılaştır' }} />
+        <Stack.Screen name="brand/[id]" options={{ title: '' }} />
+        <Stack.Screen name="ingredient/[id]" options={{ title: 'İçerik' }} />
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         <Stack.Screen name="profile-edit" options={{ title: 'Cilt profilim', presentation: 'modal' }} />
       </Stack>

@@ -116,7 +116,7 @@ export interface ProductDetail {
   recall_note: string | null;
   avg_rating: number;
   review_count: number;
-  brand: { name: string; is_local: boolean };
+  brand: { id: number; name: string; is_local: boolean };
   category: { id: number; name: string };
   shades: Shade[];
   ingredients: ProductIngredient[];
